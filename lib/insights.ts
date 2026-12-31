@@ -153,7 +153,8 @@ export function summarise(rows: Spend[], period: Period, where: string, category
     totalPaise: sum(shown),
     prevPaise: sum(previous.filter(inCategory)),
     allPaise: sum(current),
-    count: shown.length,
+    // Newest first, like `rows`.
+    items: shown,
     days: countDays(period.from, period.to),
     byCategory,
     ...toBars(shown, period.from, period.to),

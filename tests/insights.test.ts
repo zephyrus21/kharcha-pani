@@ -82,7 +82,7 @@ test("summarise adds up, compares and filters", () => {
   const all = summarise(rows, period, "", "");
   assert.equal(all.totalPaise, 104500);
   assert.equal(all.prevPaise, 2000);
-  assert.equal(all.count, 4);
+  assert.equal(all.items.length, 4);
   assert.equal(all.days, 14);
   assert.deepEqual(all.byCategory, [
     { category: "rent", paise: 100000, prevPaise: 0 },

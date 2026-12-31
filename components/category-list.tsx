@@ -74,7 +74,12 @@ function Editor({ item, onClose, onRemoved }: { item: Item | null; onClose: () =
   const [emoji, setEmoji] = useState(item?.emoji ?? "🏷️");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
-  useEffect(() => dialog.current?.showModal(), []);
+  const start = useRef<HTMLElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+    // Otherwise the browser focuses Cancel, and iOS draws a box around it.
+    start.current?.focus();
+  }, []);
 
   function run(action: () => Promise<{ error?: string }>, done?: () => void) {
     if (pending) return;
@@ -105,7 +110,7 @@ function Editor({ item, onClose, onRemoved }: { item: Item | null; onClose: () =
         className="flex flex-col gap-3 overflow-y-auto p-[22px]"
       >
         <div className="flex items-center justify-between">
-          <h2 id="category-heading" className="text-[17px] font-semibold">
+          <h2 id="category-heading" ref={item ? (el) => void (start.current = el) : undefined} tabIndex={-1} className="outline-none text-[17px] font-semibold">
             {item ? "Edit category" : "New category"}
           </h2>
           <button type="button" onClick={() => dialog.current?.close()} className="-my-2 min-h-11 cursor-pointer pl-6 font-semibold">
@@ -129,7 +134,7 @@ function Editor({ item, onClose, onRemoved }: { item: Item | null; onClose: () =
           </label>
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-sm text-muted">Name</span>
-            <input name="name" required maxLength={30} autoComplete="off" autoFocus={!item} placeholder="Pets" defaultValue={item?.label} className="field" />
+            <input name="name" required maxLength={30} autoComplete="off" ref={item ? undefined : (el) => void (start.current = el)} placeholder="Pets" defaultValue={item?.label} className="field" />
           </label>
         </div>
         <div role="group" aria-label="Emoji ideas" className="flex justify-between">

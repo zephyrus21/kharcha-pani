@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Amount } from "@/components/amount";
 import { BarChart } from "@/components/bar-chart";
 import { BudgetList } from "@/components/budget-list";
+import { ExpenseDays } from "@/components/expense-days";
 import { ExpenseRow } from "@/components/expense-row";
 import { InsightsFilters } from "@/components/insights-filters";
 import { budgetUse, findCategory, toOwnCategories } from "@/lib/categories";
@@ -14,6 +15,9 @@ import { insightsHref } from "@/lib/insights-href";
 import { formatPaise } from "@/lib/money";
 import { requireUser } from "@/lib/session";
 import { getCategories } from "@/lib/user-categories";
+
+// How many expenses are listed before Show all.
+const FIRST = 10;
 
 const TITLES: Record<Unit, string> = {
   day: "Day by day",
@@ -83,6 +87,7 @@ export default async function InsightsPage({
     showBudgets && category === "" && monthlyBudgetPaise !== null
       ? monthlyBudgetPaise - inMonth.reduce((sum, row) => sum + row.sharePaise, 0)
       : null;
+  const showAll = params.all === "1";
   const data = summarise(rows, period, where, category);
   const bars = data.bars.map((bar) => ({ label: barLabel(bar, data.unit), paise: bar.paise }));
   const topDay = data.weekdays?.reduce((best, day) => (day.paise > best.paise ? day : best));
@@ -129,14 +134,22 @@ export default async function InsightsPage({
               {formatPaise(Math.round(data.totalPaise / data.days / 100) * 100)}
             </dd>
           </div>
-          <div className="flex flex-col-reverse">
-            <dt className="note">{data.count === 1 ? "expense" : "expenses"}</dt>
-            <dd className="text-[19px] font-bold tabular-nums">{data.count}</dd>
+          <div className="relative flex flex-col-reverse">
+            <dt className="note">
+              {data.items.length === 0 ? (
+                "expenses"
+              ) : (
+                <a href="#expenses" className="font-semibold text-ink underline underline-offset-4 after:absolute after:inset-0">
+                  {data.items.length === 1 ? "expense" : "expenses"}
+                </a>
+              )}
+            </dt>
+            <dd className="text-[19px] font-bold tabular-nums">{data.items.length}</dd>
           </div>
         </dl>
       </section>
 
-      {data.count === 0 ? (
+      {data.items.length === 0 ? (
         <p className="glass rounded-[30px] p-5 text-muted">No expenses match these filters.</p>
       ) : (
         bars.length > 1 && (
@@ -253,6 +266,20 @@ export default async function InsightsPage({
               );
             })}
           </div>
+        </section>
+      )}
+
+      {data.items.length > 0 && (
+        <section id="expenses" aria-labelledby="expenses-heading" className="flex scroll-mt-5 flex-col gap-4">
+          <h2 id="expenses-heading" className="px-1 text-[17px] font-semibold">
+            All expenses ({data.items.length})
+          </h2>
+          <ExpenseDays items={showAll ? data.items : data.items.slice(0, FIRST)} categories={categories} />
+          {!showAll && data.items.length > FIRST && (
+            <Link href={`${key}${key.includes("?") ? "&" : "?"}all=1`} replace scroll={false} className="btn btn-quiet">
+              Show all {data.items.length} expenses
+            </Link>
+          )}
         </section>
       )}
     </main>

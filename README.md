@@ -187,6 +187,7 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 - **Profile, Categories and their budgets** lists your categories with this month's spending. Tap one to change its emoji, name or monthly budget, or to remove it. **Add** makes a new one.
 - Categories and budgets are private to each person. In a group, others see the name and emoji of the category you used. In their totals it counts under their category with the same name, or under Other. The built-in ones are shared: everyone sees them under their own name for them.
 - Insights shows every budget for this month or last month, with no place chosen. Past months are compared with today's budgets.
+- **All expenses** at the bottom of Insights lists everything that matches the filters, newest first.
 - A removed category still names old expenses, and repeating expenses go on using it. Adding the same name again brings it back. Other can't be removed.
 
 ## 18. Speed
