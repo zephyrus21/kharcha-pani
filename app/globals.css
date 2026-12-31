@@ -339,7 +339,29 @@ body {
     transform-origin: 50% 50vh;
     transition: scale 0.5s var(--ease);
   }
-  /* Real blur is slow on phones, so only the bar that content scrolls under has it. */
+  /* --edge is the gap under a sheet; the bar sits 10px above it. Just clear of the iPhone's home line. */
+  .dock,
+  .sheet {
+    --edge: max(6px, calc(env(safe-area-inset-bottom) - 18px));
+  }
+  .dock {
+    padding-bottom: calc(var(--edge) + 10px);
+  }
+  /* Real blur is slow on phones, so only the bar and the strip behind it have it. */
+  .dock::before {
+    content: "";
+    position: absolute;
+    inset: -14px 0 0;
+    z-index: -1;
+    background: linear-gradient(transparent, color-mix(in oklab, var(--color-canvas) 60%, transparent));
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    mask: linear-gradient(transparent, #000 55%);
+    transition: opacity 0.28s;
+  }
+  body:has(.sheet-layer:not([data-closing])) .dock::before {
+    opacity: 0;
+  }
   nav > .glass {
     -webkit-backdrop-filter: blur(14px) saturate(1.5);
     backdrop-filter: blur(14px) saturate(1.5);
@@ -360,7 +382,7 @@ body {
   }
   .sheet {
     position: fixed;
-    inset: auto 10px calc(env(safe-area-inset-bottom) + 10px);
+    inset: auto 10px var(--edge);
     z-index: 21;
     margin: 0 auto;
     display: flex;

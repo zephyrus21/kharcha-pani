@@ -50,7 +50,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Main"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+      className="dock pointer-events-none fixed inset-x-0 bottom-0 z-30 px-5"
     >
       <div
         className={`glass segments pointer-events-auto mx-auto max-w-[25.5rem] ${at === -1 ? "before:opacity-0" : ""}`}
