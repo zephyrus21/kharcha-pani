@@ -38,7 +38,7 @@ export default async function GroupsPage({
   const settled = filter === "all" && heavy.amount === 0;
 
   return (
-    <main className="page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
+    <main className="page flex flex-1 flex-col gap-4 px-5 pt-2 pb-30">
       <h1 className="sr-only">Groups</h1>
 
       {groups.length === 0 ? (

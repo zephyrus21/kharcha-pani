@@ -15,7 +15,7 @@ export default async function LoginPage({
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-8 px-5 pb-[env(safe-area-inset-bottom)]">
-      <h1 className="text-4xl font-black text-ink">Kharcha Pani</h1>
+      <h1 className="text-4xl font-black text-ink">KharchaPani</h1>
       <AuthForm mode="login" next={target} />
     </main>
   );

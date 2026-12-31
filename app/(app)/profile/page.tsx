@@ -22,7 +22,7 @@ export default async function ProfilePage() {
   const { phone, upiId, monthlyBudgetPaise } = await getOwnDetails(user.id);
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   return (
-    <main className="page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
+    <main className="page flex flex-1 flex-col gap-4 px-5 pt-2 pb-30">
       <h1 className="sr-only">Profile</h1>
       <div className="glass flex items-center gap-4 rounded-[34px] p-5">
         <Avatar name={user.name} image={user.image} size="lg" />

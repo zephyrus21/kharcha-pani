@@ -25,7 +25,7 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
     if (![group.paidBy, ...group.splits.map((s) => s.userId)].every((person) => members.includes(person))) {
       const c = findCategory(categories, group.category);
       return (
-        <main className="page flex flex-1 flex-col gap-4 px-5 pt-4 pb-6">
+        <main className="page flex flex-1 flex-col gap-4 px-5 pb-6">
           <header className="flex items-center gap-2 px-1">
             <Link href={`/groups/${group.groupId}`} className="flex min-h-11 items-center pr-3 text-base font-semibold text-ink">
               ← Back

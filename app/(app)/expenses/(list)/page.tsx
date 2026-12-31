@@ -20,7 +20,7 @@ export default async function ExpensesPage({
   const next = shiftMonth(month, 1);
 
   return (
-    <main className="page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
+    <main className="page flex flex-1 flex-col gap-4 px-5 pt-2 pb-30">
       <h1 className="sr-only">All expenses</h1>
       <nav aria-label="Month" className="flex items-center justify-between">
         <Link

@@ -32,7 +32,7 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
   }
 
   return (
-    <main className="page flex flex-1 flex-col gap-6 px-5 pt-4 pb-28">
+    <main className="page flex flex-1 flex-col gap-6 px-5 pb-28">
       <header className="flex items-center gap-2 px-1">
         <Link href={`/groups/${id}`} className="flex min-h-11 items-center pr-3 text-base font-semibold text-ink">
           ← Back

@@ -50,7 +50,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   }
 
   return (
-    <main className="page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
+    <main className="page flex flex-1 flex-col gap-4 px-5 pt-2 pb-30">
       <header className="grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
         <Link
           href="/groups"

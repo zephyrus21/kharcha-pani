@@ -52,13 +52,16 @@ export default async function HomePage() {
 
   return (
     <main
-      className="page flex flex-1 flex-col gap-5 px-5 pt-[46px] pb-30"
+      className="page flex flex-1 flex-col gap-5 px-5 pt-2 pb-30"
       style={{ "--from": "-24%" } as CSSProperties}
     >
       <h1 className="sr-only">Home</h1>
-      <p className="day text-muted -mb-2">
-        {new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(today))}
-      </p>
+      <div className="-mb-2">
+        <p className="truncate px-1 text-[22px] leading-8 font-bold">Hi, {user.name.trim().split(/\s+/)[0]}</p>
+        <p className="day text-muted">
+          {new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(today))}
+        </p>
+      </div>
 
       <MonthSpend
         monthName={monthName(month, false)}

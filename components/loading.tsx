@@ -1,7 +1,7 @@
 // Shown the moment a link is tapped, until the screen's data arrives.
 export function LoadingScreen({ header = true }: { header?: boolean }) {
   return (
-    <div className="flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
+    <div className="flex flex-1 flex-col gap-4 px-5 pt-2 pb-30">
       <p role="status" className="sr-only">
         Loading…
       </p>

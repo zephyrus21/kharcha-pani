@@ -23,7 +23,7 @@ export function CategoryList({ items, children }: { items: Item[]; children: Rea
   const [open, setOpen] = useState<Item | "new" | null>(null);
 
   return (
-    <main className="page flex flex-1 flex-col gap-4 px-5 pt-4 pb-30">
+    <main className="page flex flex-1 flex-col gap-4 px-5 pb-30">
       <header className="flex items-center justify-between px-1">
         <Link href="/profile" className="flex min-h-11 items-center pr-3 font-semibold">
           ← Back

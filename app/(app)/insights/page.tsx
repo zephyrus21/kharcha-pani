@@ -95,7 +95,7 @@ export default async function InsightsPage({
   const key = insightsHref(filter);
 
   return (
-    <main className="group page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
+    <main className="group page flex flex-1 flex-col gap-4 px-5 pt-2 pb-30">
       <h1 className="sr-only">Insights</h1>
       <InsightsFilters
         filter={filter}
