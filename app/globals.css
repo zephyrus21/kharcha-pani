@@ -108,8 +108,7 @@ body {
     left: -60%;
     width: 220%;
     height: 34px;
-    /* There and back once, then still: an endless animation keeps a phone's graphics busy. */
-    animation: drift 4s ease-in-out 2 alternate;
+    animation: drift 4s ease-in-out infinite alternate;
   }
   .water svg + svg {
     top: -29px;
@@ -392,6 +391,42 @@ body {
     translate: 0 110%;
   }
 
+  /* The app name again in the water colour, seen through a wave that rises once, then ripples. The text moves
+     the opposite way to stay still. Only transforms move: animating the mask itself redraws on every frame. */
+  .name-water {
+    position: absolute;
+    inset: 0 0 0 -56px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='72'%3E%3Cpath d='M0 20C9 14 19 14 28 20S47 26 56 20V72H0Z'/%3E%3C/svg%3E") 0 0 / 56px 72px repeat-x;
+  }
+  .name-water > span {
+    display: block;
+    padding-left: 56px;
+    color: var(--color-bar);
+  }
+  .name-water,
+  .name-water > span {
+    --to: 1;
+    animation:
+      name-flow 3.2s linear infinite,
+      name-rise 1.8s var(--ease) backwards;
+  }
+  .name-water > span {
+    --to: -1;
+  }
+  /* Set after 20 seconds without a touch, to save battery. */
+  [data-resting] :is(.name-water, .name-water > span, .water svg) {
+    animation-play-state: paused;
+  }
+  @keyframes name-flow {
+    to {
+      transform: translateX(calc(var(--to) * 56px));
+    }
+  }
+  @keyframes name-rise {
+    from {
+      translate: 0 calc(var(--to) * 22px);
+    }
+  }
   .page {
     animation: page-in 0.5s var(--ease) backwards;
   }

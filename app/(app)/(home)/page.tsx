@@ -57,7 +57,6 @@ export default async function HomePage() {
     >
       <h1 className="sr-only">Home</h1>
       <div className="-mb-2">
-        <p className="truncate px-1 text-[22px] leading-8 font-bold">Hi, {user.name.trim().split(/\s+/)[0]}</p>
         <p className="day text-muted">
           {new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(today))}
         </p>
