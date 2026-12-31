@@ -34,8 +34,9 @@ export function parseExpenseInput(
   if (!CATEGORIES.some((c) => c.id === category)) return { ok: false, error: "Choose a category." };
 
   const description = field(form, "description");
+  if (description === "") return { ok: false, error: "Add a note, like Dinner at Dominos." };
   if (description.length > MAX_DESCRIPTION)
-    return { ok: false, error: `Description must be ${MAX_DESCRIPTION} characters or fewer.` };
+    return { ok: false, error: `Note must be ${MAX_DESCRIPTION} characters or fewer.` };
 
   const spentOn = field(form, "spentOn");
   if (!isDate(spentOn)) return { ok: false, error: "Enter a valid date." };

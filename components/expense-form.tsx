@@ -144,19 +144,20 @@ export function ExpenseForm({
           className={sheet ? "flex min-h-0 flex-1 flex-col" : "glass rise flex flex-1 flex-col rounded-[34px] p-5"}
         >
           <div className={`flex flex-col gap-3 ${sheet ? "-mx-[22px] min-h-0 flex-1 overflow-y-auto px-[22px]" : ""}`}>
-          <label>
-            <span className="sr-only">Description (optional)</span>
+          <label className="flex flex-col gap-1">
+            <span className="text-sm text-muted">Note</span>
             <input
               name="description"
+              required
               maxLength={200}
               autoComplete="off"
-              placeholder="What was it for?"
+              placeholder="Dinner at Dominos"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="min-h-11 w-full border-b-2 border-transparent bg-transparent text-[17px] font-medium outline-none placeholder:text-muted focus:border-line"
+              className="field"
             />
           </label>
-          <label className="-mt-3 flex items-center border-b-2 border-transparent focus-within:border-line" style={{ fontStretch: "82%" }}>
+          <label className="flex items-center border-b-2 border-transparent focus-within:border-line" style={{ fontStretch: "82%" }}>
             <span className="sr-only">Amount (₹)</span>
             <span aria-hidden="true" className="text-[66px] leading-none font-[750]">
               ₹

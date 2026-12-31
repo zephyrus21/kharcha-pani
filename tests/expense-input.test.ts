@@ -36,6 +36,14 @@ test("parseExpenseInput rejects an invalid date", () => {
   assert.match(result.error, /date/i);
 });
 
+test("a note is required, for personal and group expenses", () => {
+  for (const description of ["", "   "]) {
+    const expected = { ok: false, error: "Add a note, like Dinner at Dominos." };
+    assert.deepEqual(parseExpenseInput(form({ ...valid, description })), expected);
+    assert.deepEqual(parseGroupExpenseInput(groupForm({ ...groupValid, description }, ["u1"])), expected);
+  }
+});
+
 test("parseExpenseInput allows a 200-character description and rejects 201", () => {
   assert.equal(parseExpenseInput(form({ ...valid, description: "x".repeat(200) })).ok, true);
   const result = parseExpenseInput(form({ ...valid, description: "x".repeat(201) }));
