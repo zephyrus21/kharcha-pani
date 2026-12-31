@@ -16,6 +16,7 @@
   --color-pill: light-dark(rgb(255 255 255 / 0.8), rgb(180 232 238 / 0.18));
   --color-water: light-dark(#5cc4cc, #1b7082);
   --color-deep: light-dark(#1d8b9b, #0c4a5b);
+  --color-bar: light-dark(#1d8b9b, #46b9c8);
   --color-sheet: light-dark(#ecf8f8, #10343f);
   --color-dim: light-dark(rgb(8 50 62 / 0.3), rgb(2 12 17 / 0.6));
   --color-rim: light-dark(rgb(255 255 255 / 0.55), rgb(190 238 242 / 0.15));
@@ -393,6 +394,14 @@ body {
   .pour {
     animation: pour 0.75s var(--spring) backwards;
   }
+  .grow-y {
+    transform-origin: bottom;
+    animation: grow-y 0.7s var(--ease) backwards;
+  }
+  .grow-x {
+    transform-origin: left;
+    animation: grow-x 0.7s var(--ease) backwards;
+  }
   .nudge {
     animation: nudge 0.4s var(--ease);
   }
@@ -456,6 +465,16 @@ body {
     opacity: 0;
     scale: 0.92;
     translate: 0 -36px;
+  }
+}
+@keyframes grow-y {
+  from {
+    scale: 1 0;
+  }
+}
+@keyframes grow-x {
+  from {
+    scale: 0 1;
   }
 }
 @keyframes nudge {

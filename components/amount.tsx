@@ -8,7 +8,7 @@ export function Amount({ paise, className = "" }: { paise: number; className?: s
   return (
     <p
       className={`font-[750] tracking-tight tabular-nums ${className}`}
-      style={{ fontSize: `${Math.min(66, Math.floor(700 / text.length))}px`, fontStretch: "82%", lineHeight: 1.1 }}
+      style={{ fontSize: `min(${Math.min(66, Math.floor(700 / text.length))}px, ${Math.min(17, 180 / text.length)}vw)`, fontStretch: "82%", lineHeight: 1.1 }}
     >
       <span className="sr-only">{text}</span>
       <span aria-hidden="true" className="whitespace-nowrap">

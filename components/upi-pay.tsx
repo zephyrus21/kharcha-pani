@@ -16,9 +16,8 @@ export function UpiPay({ upiId, name, paise, note }: { upiId: string; name: stri
         <p className="text-[15px] break-all text-muted select-all">{upiId}</p>
       </div>
       <CopyButton text={upiId} what="UPI ID" />
-      <a href={link} className="btn btn-quiet">
-        Open UPI app
-      </a>
+      {/* No button that opens the link: UPI apps can refuse payments to a personal ID started from a website. */}
+      <p className="text-center text-sm text-muted">On this phone, open your UPI app and paste the ID.</p>
       {/* Always dark on white: many scanners can't read a light code on a dark background. */}
       <svg
         viewBox={`0 0 ${size} ${size}`}

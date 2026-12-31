@@ -1,0 +1,213 @@
+import Link from "next/link";
+import { Amount } from "@/components/amount";
+import { BarChart } from "@/components/bar-chart";
+import { InsightsFilters } from "@/components/insights-filters";
+import { categoryById } from "@/lib/categories";
+import { fullDate, todayIST } from "@/lib/dates";
+import { listGroupOptions } from "@/lib/groups";
+import { getSpending, parseCategory, parsePeriod, summarise, type Bar, type Unit } from "@/lib/insights";
+import { insightsHref } from "@/lib/insights-href";
+import { formatPaise } from "@/lib/money";
+import { requireUser } from "@/lib/session";
+
+const TITLES: Record<Unit, string> = {
+  day: "Day by day",
+  week: "Week by week",
+  month: "Month by month",
+  year: "Year by year",
+};
+
+function format(date: string, options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat("en-IN", { ...options, timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+}
+const shortDate = (date: string) => format(date, { day: "numeric", month: "short" });
+
+function barLabel(bar: Bar, unit: Unit) {
+  if (unit === "day") return shortDate(bar.from);
+  if (unit === "week") return bar.from === bar.to ? shortDate(bar.from) : `${shortDate(bar.from)} to ${shortDate(bar.to)}`;
+  return unit === "month" ? format(bar.from, { month: "short", year: "numeric" }) : bar.from.slice(0, 4);
+}
+
+function Change({ now, before }: { now: number; before: number }) {
+  if (before === 0) return <span>New</span>;
+  const percent = Math.round(((now - before) / before) * 100);
+  if (percent === 0) return <span>Same as before</span>;
+  const up = percent > 0;
+  return (
+    <span className={`font-semibold ${up ? "text-owe" : "text-owed"}`}>
+      <span aria-hidden="true">{up ? "↑" : "↓"}</span>
+      <span className="sr-only">{up ? "Up" : "Down"}</span> {Math.abs(percent).toLocaleString("en-IN")}%
+    </span>
+  );
+}
+
+function share(part: number, whole: number) {
+  const percent = Math.round((part / whole) * 100);
+  return percent === 0 ? "Under 1%" : `${percent}%`;
+}
+
+export default async function InsightsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const user = await requireUser();
+  const params = await searchParams;
+  const period = parsePeriod(params, todayIST());
+  const category = parseCategory(params.category);
+  const [rows, groups] = await Promise.all([
+    getSpending(user.id, period.prevFrom, period.to),
+    listGroupOptions(user.id),
+  ]);
+  const where = params.where === "personal" || groups.some((g) => g.id === params.where) ? String(params.where) : "";
+  // Custom dates stay as typed, even when reversed, so the address always matches the two date boxes.
+  const typed = period.range === "custom" ? { from: String(params.from), to: String(params.to) } : period;
+  const filter = { range: period.range, from: typed.from, to: typed.to, where, category };
+  const data = summarise(rows, period, where, category);
+  const bars = data.bars.map((bar) => ({ label: barLabel(bar, data.unit), paise: bar.paise }));
+  const topDay = data.weekdays?.reduce((best, day) => (day.paise > best.paise ? day : best));
+  // Charts start fresh when the filters change, so an old bar never stays chosen.
+  const key = insightsHref(filter);
+
+  return (
+    <main className="group page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
+      <h1 className="title">Insights</h1>
+      <InsightsFilters filter={filter} groups={groups.map(({ id, name }) => ({ id, name }))} />
+
+      <section aria-label="Total" className="glass rounded-[30px] p-5">
+        <p className="note">
+          {fullDate(period.from)} to {fullDate(period.to)}
+        </p>
+        <Amount paise={data.totalPaise} />
+        <p className="note">
+          {data.prevPaise === 0 ? (
+            "Nothing in the period before to compare with"
+          ) : (
+            <>
+              <Change now={data.totalPaise} before={data.prevPaise} />, compared with {formatPaise(data.prevPaise)} for{" "}
+              {shortDate(period.prevFrom)} to {shortDate(period.prevTo)}
+            </>
+          )}
+        </p>
+        <dl className="mt-3.5 grid grid-cols-2 gap-3 border-t border-line pt-3.5">
+          <div className="flex flex-col-reverse">
+            <dt className="note">a day on average</dt>
+            <dd className="text-[19px] font-bold tabular-nums">
+              {formatPaise(Math.round(data.totalPaise / data.days / 100) * 100)}
+            </dd>
+          </div>
+          <div className="flex flex-col-reverse">
+            <dt className="note">{data.count === 1 ? "expense" : "expenses"}</dt>
+            <dd className="text-[19px] font-bold tabular-nums">{data.count}</dd>
+          </div>
+        </dl>
+      </section>
+
+      {data.count === 0 ? (
+        <p className="glass rounded-[30px] p-5 text-muted">No expenses match these filters.</p>
+      ) : (
+        bars.length > 1 && (
+          <BarChart
+            key={`trend ${key}`}
+            title={TITLES[data.unit]}
+            hint="Tap a bar"
+            bars={bars}
+            axis={[period.from, period.to].map(period.from.slice(0, 4) === period.to.slice(0, 4) ? shortDate : fullDate)}
+          />
+        )
+      )}
+
+      {data.byCategory.length > 0 && (
+        <section aria-label="By category" className="glass rounded-[30px] p-5 pb-2.5 group-has-[[aria-busy=true]]:pointer-events-none">
+          <div className="mb-1 flex min-h-11 items-center justify-between gap-3">
+            <h2 className="text-[17px] font-semibold">By category</h2>
+            {category ? (
+              <Link
+                href={insightsHref({ ...filter, category: "" })}
+                replace
+                scroll={false}
+                className="press flex min-h-11 items-center rounded-full bg-chip px-4 font-semibold shadow-[inset_0_0_0_1px_var(--color-line)]"
+              >
+                Show all
+              </Link>
+            ) : (
+              <p className="note">Tap to filter</p>
+            )}
+          </div>
+          {data.byCategory.map((row) => {
+            const c = categoryById(row.category);
+            const on = row.category === category;
+            const dim = category === "-rent" ? row.category === "rent" : category !== "" && !on;
+            return (
+              <Link
+                key={row.category}
+                href={insightsHref({ ...filter, category: on ? "" : row.category })}
+                replace
+                scroll={false}
+                aria-current={on ? "true" : undefined}
+                className={`grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-3 border-t border-line py-2.5 transition-opacity ${dim ? "opacity-55" : ""}`}
+              >
+                <span aria-hidden="true" className="icon">
+                  {c.emoji}
+                </span>
+                <span className="min-w-0">
+                  <span className="flex justify-between gap-2 font-semibold">
+                    <span className="truncate">{c.label}</span>
+                    <b className="text-[18px] tabular-nums">{formatPaise(row.paise)}</b>
+                  </span>
+                  <span aria-hidden="true" className="my-1.5 block h-2 rounded-[4px] bg-line">
+                    <span
+                      className="grow-x block h-full rounded-[4px] bg-bar"
+                      style={{ width: `${Math.max((row.paise / data.byCategory[0].paise) * 100, 1)}%` }}
+                    />
+                  </span>
+                  <span className="note flex! justify-between gap-2">
+                    <span>{share(row.paise, data.allPaise)} of spending</span>
+                    <Change now={row.paise} before={row.prevPaise} />
+                  </span>
+                </span>
+              </Link>
+            );
+          })}
+        </section>
+      )}
+
+      {data.weekdays && topDay && (
+        <BarChart
+          key={`week ${key}`}
+          title="Usual day of the week"
+          hint={`${topDay.label} is highest`}
+          bars={data.weekdays}
+          axis={data.weekdays.map((day) => day.label)}
+          note="Rent and bills left out."
+        />
+      )}
+
+      {data.biggest.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="day">Biggest expenses</h2>
+          <div className="glass pane flex flex-col">
+            {data.biggest.map((item) => {
+              const c = categoryById(item.category);
+              return (
+                <Link key={item.id} href={`/expenses/${item.id}`} className="row">
+                  <span aria-hidden="true" className="icon">
+                    {c.emoji}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{item.description || c.label}</span>
+                    <small className="truncate">
+                      {shortDate(item.spentOn)}
+                      {item.groupName && `, ${item.groupName}`}
+                    </small>
+                  </span>
+                  <b>{formatPaise(item.sharePaise)}</b>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}

@@ -8,6 +8,7 @@ import { closeSheet, useSheetOpen } from "@/components/sheet";
 const TABS = [
   { href: "/", label: "Home" },
   { href: "/groups", label: "Groups" },
+  { href: "/insights", label: "Insights" },
   { href: "/profile", label: "Profile" },
 ];
 
@@ -29,7 +30,7 @@ export function BottomNav() {
   const addHref = groupId ? `/expenses/new?group=${groupId}` : "/expenses/new";
 
   // Repeating expenses are reached from Profile.
-  const at = pathname === "/" ? 0 : pathname.startsWith("/groups") ? 1 : /^\/(profile|recurring)/.test(pathname) ? 2 : -1;
+  const at = pathname === "/" ? 0 : pathname.startsWith("/groups") ? 1 : pathname === "/insights" ? 2 : /^\/(profile|recurring)/.test(pathname) ? 3 : -1;
 
   return (
     <nav
@@ -42,7 +43,7 @@ export function BottomNav() {
           style={{ "--n": TABS.length, "--at": Math.max(at, 0), "--pad": "7px" } as CSSProperties}
         >
           {TABS.map((tab, i) => (
-            <Link key={tab.href} href={tab.href} aria-current={at === i ? "page" : undefined} className="min-h-14">
+            <Link key={tab.href} href={tab.href} aria-current={at === i ? "page" : undefined} className="min-h-14 text-[15px] max-[350px]:text-[13px]">
               {tab.label}
             </Link>
           ))}

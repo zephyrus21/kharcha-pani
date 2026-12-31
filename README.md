@@ -164,10 +164,16 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 ## 14. Paying by UPI
 
 - Add your UPI ID on Profile, by typing it or choosing a picture of your QR code. The picture is read on the phone and never uploaded; only the ID is stored.
-- When you owe someone who has added theirs, Settle shows a QR code with the amount, **Copy UPI ID** and **Open UPI app**. Everyone who shares a group with you can see your UPI ID.
-- The app can't see UPI payments, so record the payment yourself afterwards. Some UPI apps limit or refuse payments opened from a link; copying the ID is the most dependable way.
+- When you owe someone who has added theirs, Settle shows a QR code with the amount and **Copy UPI ID**. Everyone who shares a group with you can see your UPI ID.
+- The app can't see UPI payments, so record the payment yourself afterwards. There is no button to open a UPI app, because some apps refuse payments to a personal ID that start from a website. On the same phone, copy the ID and paste it into the app.
 
-## 15. Speed
+## 15. Insights
+
+- The Insights tab shows where your money goes: the total, spending over time, categories, the usual day of the week and the five biggest expenses. Group expenses count only your share.
+- Filter by time, by personal or one group, and by category. The filters are in the address, so Back and a refresh keep them.
+- A period that is still running is compared with the same days of the one before it. The weekday chart leaves out rent and bills, and needs at least 14 days.
+
+## 16. Speed
 
 - **On a phone, use the finished build**, not `pnpm dev`: `pnpm build && pnpm start`.
 - Screens opened in the last 30 seconds come from the phone's memory. Saving anything clears it; someone else's change can take up to 30 seconds to appear.
