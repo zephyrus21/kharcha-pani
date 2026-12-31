@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExpenseForm } from "@/components/expense-form";
-import { todayIST } from "@/lib/dates";
+import { categoryById } from "@/lib/categories";
+import { fullDate, todayIST } from "@/lib/dates";
 import { getGroupExpense, getPersonalExpense } from "@/lib/expenses";
 import { listGroupOptions } from "@/lib/groups";
-import { paiseToRupeeString } from "@/lib/money";
+import { formatPaise, paiseToRupeeString } from "@/lib/money";
 import { requireUser } from "@/lib/session";
 import type { SplitType } from "@/lib/split";
 
@@ -13,6 +15,32 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
 
   const [group, groups] = await Promise.all([getGroupExpense(user.id, id), listGroupOptions(user.id)]);
   if (group) {
+    const members = groups.find((g) => g.id === group.groupId)?.members.map((m) => m.id) ?? [];
+    // Someone in it was removed from the group, so it can only be read (see changeableGroup).
+    if (![group.paidBy, ...group.splits.map((s) => s.userId)].every((person) => members.includes(person))) {
+      const c = categoryById(group.category);
+      return (
+        <main className="page flex flex-1 flex-col gap-4 px-5 pt-4 pb-6">
+          <header className="flex items-center gap-2 px-1">
+            <Link href={`/groups/${group.groupId}`} className="flex min-h-11 items-center pr-3 text-base font-semibold text-ink">
+              ← Back
+            </Link>
+            <h1 className="text-xl font-bold">Expense</h1>
+          </header>
+          <section className="glass flex flex-col gap-2 rounded-[34px] p-5">
+            <p className="text-lg font-bold break-words">{group.description || c.label}</p>
+            <p className="text-[34px] font-bold tabular-nums">{formatPaise(group.amountPaise)}</p>
+            <p className="note">
+              {c.emoji} {c.label}, {fullDate(group.spentOn)}
+            </p>
+          </section>
+          <p className="px-1 text-muted">
+            Someone in this expense was removed from the group, so it can&apos;t be changed or deleted. To change it,
+            invite them back first.
+          </p>
+        </main>
+      );
+    }
     return (
       <ExpenseForm
         id={id}

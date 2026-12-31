@@ -1,7 +1,18 @@
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
-import { expenseSplits, expenses, groupMembers, groups, settlements, users } from "../db/schema.ts";
+import {
+  expenseSplits,
+  expenses,
+  groupMembers,
+  groups,
+  recurringExpenses,
+  recurringSplits,
+  settlements,
+  users,
+} from "../db/schema.ts";
 import { netBalances, simplifyDebts } from "./balances.ts";
+import { recurringEnabled } from "./flags.ts";
+import { createDue } from "./recurring.ts";
 import { isUuid } from "./uuid.ts";
 import { isInviteToken, newInviteToken } from "./invite.ts";
 
@@ -85,7 +96,7 @@ export async function listGroups(userId: string) {
 // arrives in the same row as its splits, so each expense and each payment adds up to zero on its own.
 export async function getGroupLedger(userId: string, groupId: string) {
   if (!isUuid(groupId)) return null;
-  const [[member], rows, payments] = await Promise.all([
+  const [[member], rows, payments, people] = await Promise.all([
     db
       .select({ userId: groupMembers.userId })
       .from(groupMembers)
@@ -117,6 +128,18 @@ export async function getGroupLedger(userId: string, groupId: string) {
       .from(settlements)
       .where(eq(settlements.groupId, groupId))
       .orderBy(desc(settlements.settledOn), desc(settlements.createdAt)),
+    // Everyone in the history, including people who have since been removed.
+    db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(
+        sql`${users.id} in (
+          select paid_by from expense where group_id = ${groupId}
+          union select s.user_id from expense_split s join expense e on e.id = s.expense_id where e.group_id = ${groupId}
+          union select from_user from settlement where group_id = ${groupId}
+          union select to_user from settlement where group_id = ${groupId}
+        )`,
+      ),
   ]);
   if (!member) return null;
 
@@ -131,7 +154,8 @@ export async function getGroupLedger(userId: string, groupId: string) {
     ],
   );
   const items = rows.map(({ shares, ...e }) => ({ ...e, mySharePaise: shares[userId] ?? 0 }));
-  return { net, debts: simplifyDebts(net), items, settlements: payments };
+  const names: Record<string, string | undefined> = Object.fromEntries(people.map((p) => [p.id, p.name]));
+  return { net, debts: simplifyDebts(net), items, settlements: payments, names };
 }
 
 function groupIdsOf(userId: string) {
@@ -198,6 +222,64 @@ export async function joinGroup(userId: string, token: string): Promise<string |
       .values({ groupId: group.id, userId })
       .onConflictDoNothing();
     return group.id;
+  });
+}
+
+// Creator only, and only for someone else who is settled up. Their past expenses and payments stay.
+// Repeating expenses with them are locked first, then the membership: the same order as everywhere else. An expense
+// being added at the same moment then waits, and fails (see allMembers).
+export async function removeMember(userId: string, groupId: string, memberId: string, today: string): Promise<boolean> {
+  if (!isUuid(groupId) || memberId === userId) return false;
+  return db.transaction(async (tx) => {
+    const membership = and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, memberId));
+    const [group] = await tx
+      .select({ id: groups.id })
+      .from(groups)
+      .where(and(eq(groups.id, groupId), eq(groups.createdBy, userId)));
+    if (!group) return false;
+    const rules = and(
+      eq(recurringExpenses.groupId, groupId),
+      or(
+        eq(recurringExpenses.paidBy, memberId),
+        inArray(
+          recurringExpenses.id,
+          tx.select({ id: recurringSplits.recurringId }).from(recurringSplits).where(eq(recurringSplits.userId, memberId)),
+        ),
+      ),
+    );
+    const theirs = await tx
+      .select({ id: recurringExpenses.id })
+      .from(recurringExpenses)
+      .where(rules)
+      .orderBy(asc(recurringExpenses.id))
+      .for("update");
+    // What is already due counts towards their balance, even if the daily job has not run yet.
+    if (recurringEnabled()) for (const rule of theirs) await createDue(tx, rule.id, today);
+    const locked = await tx.select({ userId: groupMembers.userId }).from(groupMembers).where(membership).for("update");
+    if (locked.length === 0) return false;
+
+    const [{ net }] = await tx
+      .select({
+        net: sql<number>`(
+          (select coalesce(sum(amount_paise), 0) from expense where group_id = ${groupId} and paid_by = ${memberId})
+          + (select coalesce(sum(amount_paise), 0) from settlement where group_id = ${groupId} and from_user = ${memberId})
+          - (select coalesce(sum(s.share_paise), 0) from expense_split s join expense e on e.id = s.expense_id
+             where e.group_id = ${groupId} and s.user_id = ${memberId})
+          - (select coalesce(sum(amount_paise), 0) from settlement where group_id = ${groupId} and to_user = ${memberId})
+        )`.mapWith(Number),
+      })
+      .from(groups)
+      .where(eq(groups.id, groupId));
+    if (net !== 0) return false;
+
+    await tx.delete(groupMembers).where(membership);
+    await tx.update(recurringExpenses).set({ paused: true }).where(rules);
+    // They may still have the old link, so a link that is on is replaced.
+    await tx
+      .update(groups)
+      .set({ inviteToken: newInviteToken() })
+      .where(and(eq(groups.id, groupId), isNotNull(groups.inviteToken)));
+    return true;
   });
 }
 

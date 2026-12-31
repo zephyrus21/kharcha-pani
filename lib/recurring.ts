@@ -83,6 +83,9 @@ export async function createDue(tx: Tx, id: string, today: string): Promise<numb
     due = nextOccurrence(rule.startDate, frequency, due);
   }
   if (dates.length === 0) return 0;
+  // Never adds an expense for someone who is no longer in the group, and makes removing them wait for this one.
+  if (rule.groupId !== null && !(await allMembers(tx, rule.groupId, [rule.paidBy, ...splits.map((s) => s.userId)])))
+    return 0;
 
   // One insert for all entries: the database can be far away, so a query per entry would be slow.
   const rows = await tx
@@ -242,6 +245,14 @@ export async function setRecurringPaused(
       await createDue(tx, id, today);
       await tx.update(recurringExpenses).set({ paused: true }).where(eq(recurringExpenses.id, id));
       return true;
+    }
+    // Someone in it may have been removed from the group. It has to be edited before it can run again.
+    if (rule.groupId !== null) {
+      const splits = await tx
+        .select({ userId: recurringSplits.userId })
+        .from(recurringSplits)
+        .where(eq(recurringSplits.recurringId, id));
+      if (!(await allMembers(tx, rule.groupId, [rule.paidBy, ...splits.map((s) => s.userId)]))) return false;
     }
     const from = firstOccurrence(rule.startDate, rule.frequency as Frequency, today);
     const nextDate = rule.nextDate > from ? rule.nextDate : from;

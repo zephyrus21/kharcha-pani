@@ -1,6 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "../db/index.ts";
-import { groupMembers, settlements } from "../db/schema.ts";
+import { settlements } from "../db/schema.ts";
 import { allMembers } from "./expenses.ts";
 import type { SettlementInput } from "./settlement-input.ts";
 import { isUuid } from "./uuid.ts";
@@ -30,16 +30,14 @@ export async function createSettlement(
   });
 }
 
-// Returns the group ID when a payment was deleted. Any member may delete; the WHERE clause is the check.
+// Returns the group ID when a payment was deleted. Any member may delete, unless the sender or receiver has been
+// removed from the group: that would bring back a debt nobody could settle.
 export async function deleteSettlement(userId: string, id: string): Promise<string | null> {
   if (!isUuid(id)) return null;
-  const myGroups = db
-    .select({ groupId: groupMembers.groupId })
-    .from(groupMembers)
-    .where(eq(groupMembers.userId, userId));
-  const [deleted] = await db
-    .delete(settlements)
-    .where(and(eq(settlements.id, id), inArray(settlements.groupId, myGroups)))
-    .returning({ groupId: settlements.groupId });
-  return deleted?.groupId ?? null;
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(settlements).where(eq(settlements.id, id)).limit(1);
+    if (!row || !(await allMembers(tx, row.groupId, [userId, row.fromUser, row.toUser]))) return null;
+    const deleted = await tx.delete(settlements).where(eq(settlements.id, id)).returning({ id: settlements.id });
+    return deleted.length > 0 ? row.groupId : null;
+  });
 }

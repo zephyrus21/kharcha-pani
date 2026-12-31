@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { joinGroup, createGroup, setInvite } from "@/lib/groups";
+import { todayIST } from "@/lib/dates";
+import { joinGroup, createGroup, removeMember, setInvite } from "@/lib/groups";
 import { parseGroupName } from "@/lib/invite";
 import { requireUser } from "@/lib/session";
 
@@ -25,6 +26,13 @@ export async function setInviteAction(
 ): Promise<void> {
   const user = await requireUser();
   await setInvite(user.id, groupId, action);
+  revalidatePath(`/groups/${groupId}/settings`);
+}
+
+// When it is refused, the refreshed page shows why: the person's balance.
+export async function removeMemberAction(groupId: string, memberId: string): Promise<void> {
+  const user = await requireUser();
+  await removeMember(user.id, groupId, memberId, todayIST());
   revalidatePath(`/groups/${groupId}/settings`);
 }
 

@@ -63,7 +63,7 @@ test("parseCategory accepts a category or everything except rent", () => {
 
 let n = 0;
 const spend = (spentOn: string, category: string, sharePaise: number, groupId: string | null = null): Spend => ({
-  id: String(n++), groupId, groupName: null, description: "x", category, spentOn, sharePaise,
+  id: String(n++), groupId, groupName: null, description: "x", category, spentOn, sharePaise, canOpen: true,
 });
 
 test("summarise adds up, compares and filters", () => {

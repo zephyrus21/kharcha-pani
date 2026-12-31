@@ -112,7 +112,9 @@ export function ExpenseForm({
   const members = membersOf(groupId);
   const amountPaise = parseRupees(amount);
   const memberIds = members.map((m) => m.id).filter((userId) => checked[userId]);
-  const values = splitType === "exact" ? amounts : splitType === "percent" ? percents : {};
+  const typed = splitType === "exact" ? amounts : splitType === "percent" ? percents : {};
+  // Only people with a field on screen: a repeating expense may still list someone who was removed.
+  const values = Object.fromEntries(members.flatMap((m) => (typed[m.id] === undefined ? [] : [[m.id, typed[m.id]]])));
   const preview = groupId && amountPaise !== null ? resolveSplits(splitType, amountPaise, memberIds, values) : null;
   const shares = preview?.ok ? Object.fromEntries(preview.splits.map((s) => [s.userId, s.sharePaise])) : {};
   const status =

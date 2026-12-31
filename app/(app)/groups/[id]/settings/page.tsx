@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { setInviteAction } from "@/app/actions/groups";
+import { removeMemberAction, setInviteAction } from "@/app/actions/groups";
 import { ActionForm } from "@/components/action-form";
 import { Avatar } from "@/components/avatar";
 import { CopyButton } from "@/components/copy-button";
 import { recurringEnabled } from "@/lib/flags";
-import { getGroup } from "@/lib/groups";
+import { getGroup, getGroupLedger } from "@/lib/groups";
+import { formatPaise } from "@/lib/money";
 import { requestOrigin } from "@/lib/origin";
 import { inviteMessage, whatsappUrl } from "@/lib/invite";
 import { requireUser } from "@/lib/session";
@@ -20,9 +21,10 @@ const dangerClass =
 export default async function GroupSettingsPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
-  const group = await getGroup(user.id, id);
-  if (!group) notFound();
+  const [group, ledger] = await Promise.all([getGroup(user.id, id), getGroupLedger(user.id, id)]);
+  if (!group || !ledger) notFound();
   const isCreator = group.createdBy === user.id;
+  const netOf = (userId: string) => ledger.net.find((n) => n.userId === userId)?.paise ?? 0;
 
   let link: string | null = null;
   if (group.inviteToken) {
@@ -102,10 +104,26 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
               <span className="flex gap-2 text-sm text-muted">
                 {m.id === user.id && <span>You</span>}
                 {m.id === group.createdBy && <span>Creator</span>}
+                {isCreator && m.id !== user.id && netOf(m.id) !== 0 && (
+                  <span>{netOf(m.id) < 0 ? `Owes ${formatPaise(-netOf(m.id))}` : `Is owed ${formatPaise(netOf(m.id))}`}</span>
+                )}
               </span>
+              {isCreator && m.id !== user.id && netOf(m.id) === 0 && (
+                <ActionForm
+                  action={removeMemberAction.bind(null, id, m.id)}
+                  label="Remove"
+                  ariaLabel={`Remove ${m.name}`}
+                  pendingLabel="Removing…"
+                  confirmMessage={`Remove ${m.name} from ${group.name}? They will no longer see the group. Past expenses stay${group.inviteToken ? ", and the invite link will change" : ""}.`}
+                  className="flex min-h-11 items-center px-2 text-[15px] font-semibold text-owe"
+                />
+              )}
             </li>
           ))}
         </ul>
+        {isCreator && group.members.some((m) => m.id !== user.id && netOf(m.id) !== 0) && (
+          <p className="px-1 text-sm text-muted">You can remove someone once they are settled up.</p>
+        )}
       </section>
     </main>
   );

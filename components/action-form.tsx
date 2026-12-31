@@ -6,12 +6,14 @@ import { useFormStatus } from "react-dom";
 export function ActionForm({
   action,
   label,
+  ariaLabel,
   pendingLabel,
   confirmMessage,
   className,
 }: {
   action: () => Promise<void>;
   label: string;
+  ariaLabel?: string;
   pendingLabel?: string;
   confirmMessage?: string;
   className: string;
@@ -27,23 +29,25 @@ export function ActionForm({
           : undefined
       }
     >
-      <SubmitButton label={label} pendingLabel={pendingLabel} className={className} />
+      <SubmitButton label={label} ariaLabel={ariaLabel} pendingLabel={pendingLabel} className={className} />
     </form>
   );
 }
 
 function SubmitButton({
   label,
+  ariaLabel,
   pendingLabel,
   className,
 }: {
   label: string;
+  ariaLabel?: string;
   pendingLabel?: string;
   className: string;
 }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className={`${className} disabled:opacity-60`}>
+    <button type="submit" aria-label={ariaLabel} disabled={pending} className={`${className} disabled:opacity-60`}>
       {pending && pendingLabel ? pendingLabel : label}
     </button>
   );

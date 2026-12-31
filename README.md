@@ -117,6 +117,7 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 - **Invite people** from the group's settings. Copy the link, or tap **Share on WhatsApp** to send it with a short message.
 - **Joining:** opening a link never joins anyone. The person signs in if needed, then taps **Join group**. Joining twice is harmless.
 - **Turn off or replace the link** (creator only) from the settings. The old link stops working straight away, including on a join page that is already open. Use **New link** or **Create link** to make a fresh one.
+- **Remove someone** (creator only) from the settings, once they are settled up. They lose access, the invite link is replaced, and repeating expenses with them are paused. Past expenses and payments stay under their name but are locked; invite the person back to change one.
 - Links are random 32-byte tokens, stored in the `group.invite_token` column. Non-members see a group as not found.
 
 ## 9. Splits, balances and spare paise

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { ExpenseRow } from "@/components/expense-row";
 import { MonthSpend } from "@/components/month-spend";
 import { dayLabel, parseMonth, shiftMonth } from "@/lib/dates";
 import { categoryById } from "@/lib/categories";
@@ -87,7 +88,7 @@ export default async function HomePage({
               {group.rows.map((item) => {
                 const c = categoryById(item.category);
                 return (
-                  <Link key={item.id} href={`/expenses/${item.id}`} className="row pour">
+                  <ExpenseRow key={item.id} id={item.id} canOpen={item.canOpen} className="row pour">
                     <span aria-hidden="true" className="icon">
                       {c.emoji}
                     </span>
@@ -102,7 +103,7 @@ export default async function HomePage({
                       )}
                     </span>
                     <b>{formatPaise(item.sharePaise)}</b>
-                  </Link>
+                  </ExpenseRow>
                 );
               })}
             </div>

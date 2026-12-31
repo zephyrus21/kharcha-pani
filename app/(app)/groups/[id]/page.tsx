@@ -21,9 +21,9 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
 
   const nameOf = (userId: string) => {
     if (userId === user.id) return "You";
-    const m = group.members.find((member) => member.id === userId);
-    return m?.name ?? "Member";
+    return ledger.names[userId] ?? "Member";
   };
+  const isMember = (userId: string) => group.members.some((m) => m.id === userId);
   const myNet = ledger.net.find((n) => n.userId === user.id)?.paise ?? 0;
   const origin = await requestOrigin();
 
@@ -171,12 +171,14 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
                             <b>{formatPaise(payment.amountPaise)}</b> <small>payment</small>
                           </span>
                         </div>
-                        <ActionForm
-                          action={removeSettlement.bind(null, payment.id)}
-                          label="Delete"
-                          confirmMessage="Delete this payment? Balances will change back."
-                          className="flex min-h-11 items-center self-start text-sm font-semibold text-owe"
-                        />
+                        {isMember(payment.fromUser) && isMember(payment.toUser) && (
+                          <ActionForm
+                            action={removeSettlement.bind(null, payment.id)}
+                            label="Delete"
+                            confirmMessage="Delete this payment? Balances will change back."
+                            className="flex min-h-11 items-center self-start text-sm font-semibold text-owe"
+                          />
+                        )}
                       </div>
                     );
                   }

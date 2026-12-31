@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { expenseSplits, expenses, groupMembers, groups } from "../db/schema.ts";
 import { monthRange } from "./dates.ts";
@@ -80,6 +80,12 @@ export async function deletePersonalExpense(userId: string, id: string): Promise
   return deleted.length > 0;
 }
 
+// False for my share of an expense in a group I was removed from: it still counts, but can't be opened.
+export function canOpen(userId: string) {
+  return sql<boolean>`(${expenses.groupId} is null or exists (
+    select 1 from group_member m where m.group_id = ${expenses.groupId} and m.user_id = ${userId}))`;
+}
+
 export async function getMonth(userId: string, month: string) {
   const { from, to } = monthRange(month);
   const rows = await db
@@ -91,6 +97,7 @@ export async function getMonth(userId: string, month: string) {
       category: expenses.category,
       spentOn: expenses.spentOn,
       sharePaise: expenseSplits.sharePaise,
+      canOpen: canOpen(userId),
     })
     .from(expenseSplits)
     .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
@@ -119,12 +126,14 @@ export async function getMonth(userId: string, month: string) {
 }
 
 // True only when every listed user is a member of the group. Empty lists and duplicates are fine.
+// The lock makes removing one of them wait until the caller's transaction ends (see removeMember).
 export async function allMembers(q: Querier, groupId: string, userIds: string[]): Promise<boolean> {
   const unique = [...new Set(userIds)];
   const rows = await q
     .select({ userId: groupMembers.userId })
     .from(groupMembers)
-    .where(and(eq(groupMembers.groupId, groupId), inArray(groupMembers.userId, unique)));
+    .where(and(eq(groupMembers.groupId, groupId), inArray(groupMembers.userId, unique)))
+    .for("share");
   return rows.length === unique.length;
 }
 
@@ -171,7 +180,24 @@ export async function createGroupExpense(
   });
 }
 
-// Any member may edit. The join is the membership check and also keeps personal expenses out.
+// The expense's group, or null when this user may not change it. Any member may, unless someone in the expense
+// has been removed from the group: changing it would give them a balance nobody could settle.
+async function changeableGroup(q: Querier, userId: string, id: string): Promise<string | null> {
+  // Locked first, so the people read next can't be changed by another edit.
+  const [row] = await q
+    .select({ groupId: expenses.groupId, paidBy: expenses.paidBy })
+    .from(expenses)
+    .where(eq(expenses.id, id))
+    .for("update");
+  if (!row?.groupId) return null;
+  const splits = await q
+    .select({ userId: expenseSplits.userId })
+    .from(expenseSplits)
+    .where(eq(expenseSplits.expenseId, id));
+  const people = [userId, row.paidBy, ...splits.map((s) => s.userId)];
+  return (await allMembers(q, row.groupId, people)) ? row.groupId : null;
+}
+
 export async function updateGroupExpense(
   userId: string,
   id: string,
@@ -180,19 +206,11 @@ export async function updateGroupExpense(
   if (!isUuid(id)) return false;
   assertSplitsMatch(input);
   return db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select({ groupId: expenses.groupId })
-      .from(expenses)
-      .innerJoin(
-        groupMembers,
-        and(eq(groupMembers.groupId, expenses.groupId), eq(groupMembers.userId, userId)),
-      )
-      .where(eq(expenses.id, id))
-      .limit(1);
-    if (!existing?.groupId) return false;
+    const groupId = await changeableGroup(tx, userId, id);
+    if (groupId === null) return false;
 
     const people = [userId, input.paidBy, ...input.splits.map((s) => s.userId)];
-    if (!(await allMembers(tx, existing.groupId, people))) return false;
+    if (!(await allMembers(tx, groupId, people))) return false;
 
     // created_by is deliberately not in the SET list.
     await tx
@@ -215,15 +233,11 @@ export async function updateGroupExpense(
 
 export async function deleteGroupExpense(userId: string, id: string): Promise<boolean> {
   if (!isUuid(id)) return false;
-  const myGroups = db
-    .select({ groupId: groupMembers.groupId })
-    .from(groupMembers)
-    .where(eq(groupMembers.userId, userId));
-  const deleted = await db
-    .delete(expenses)
-    .where(and(eq(expenses.id, id), inArray(expenses.groupId, myGroups)))
-    .returning({ id: expenses.id });
-  return deleted.length > 0;
+  return db.transaction(async (tx) => {
+    if ((await changeableGroup(tx, userId, id)) === null) return false;
+    const deleted = await tx.delete(expenses).where(eq(expenses.id, id)).returning({ id: expenses.id });
+    return deleted.length > 0;
+  });
 }
 
 export async function getGroupExpense(userId: string, id: string) {

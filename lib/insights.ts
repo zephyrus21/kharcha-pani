@@ -3,6 +3,7 @@ import { db } from "../db/index.ts";
 import { expenseSplits, expenses, groups } from "../db/schema.ts";
 import { CATEGORIES } from "./categories.ts";
 import { isDate, shiftMonth } from "./dates.ts";
+import { canOpen } from "./expenses.ts";
 
 const DAY = 86_400_000;
 
@@ -61,6 +62,7 @@ export type Spend = {
   category: string;
   spentOn: string;
   sharePaise: number;
+  canOpen: boolean;
 };
 
 // The user's own share of every expense between two dates, both included.
@@ -75,6 +77,7 @@ export async function getSpending(userId: string, from: string, to: string): Pro
       category: expenses.category,
       spentOn: expenses.spentOn,
       sharePaise: expenseSplits.sharePaise,
+      canOpen: canOpen(userId),
     })
     .from(expenseSplits)
     .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))

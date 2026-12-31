@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Amount } from "@/components/amount";
 import { BarChart } from "@/components/bar-chart";
+import { ExpenseRow } from "@/components/expense-row";
 import { InsightsFilters } from "@/components/insights-filters";
 import { categoryById } from "@/lib/categories";
 import { fullDate, todayIST } from "@/lib/dates";
@@ -190,7 +191,7 @@ export default async function InsightsPage({
             {data.biggest.map((item) => {
               const c = categoryById(item.category);
               return (
-                <Link key={item.id} href={`/expenses/${item.id}`} className="row">
+                <ExpenseRow key={item.id} id={item.id} canOpen={item.canOpen} className="row">
                   <span aria-hidden="true" className="icon">
                     {c.emoji}
                   </span>
@@ -202,7 +203,7 @@ export default async function InsightsPage({
                     </small>
                   </span>
                   <b>{formatPaise(item.sharePaise)}</b>
-                </Link>
+                </ExpenseRow>
               );
             })}
           </div>
