@@ -1,0 +1,197 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+export const users = pgTable("user", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name").notNull(),
+  phone: text("phone").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  failedLogins: integer("failed_logins").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  // Raised by a password reset; logins made under an older number stop working.
+  sessionVersion: integer("session_version").notNull().default(0),
+  image: text("image"),
+  // Shown to people who share a group, so they can pay this person.
+  upiId: text("upi_id"),
+});
+
+export const groups = pgTable("group", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  inviteToken: text("invite_token").unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const groupMembers = pgTable(
+  "group_member",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.userId] }),
+    index("group_member_user_id_idx").on(t.userId),
+  ],
+);
+
+export const expenses = pgTable(
+  "expense",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id").references(() => groups.id, { onDelete: "cascade" }),
+    paidBy: text("paid_by")
+      .notNull()
+      .references(() => users.id),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    description: text("description").notNull().default(""),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    category: text("category").notNull(),
+    spentOn: date("spent_on", { mode: "string" }).notNull(),
+    splitType: text("split_type").notNull().default("equal"),
+    // Set when a repeating rule created this entry. recurringOn is the due date and is never edited.
+    recurringId: uuid("recurring_id").references(() => recurringExpenses.id, { onDelete: "set null" }),
+    recurringOn: date("recurring_on", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("expense_group_id_idx").on(t.groupId),
+    uniqueIndex("expense_recurring_id_on_idx").on(t.recurringId, t.recurringOn),
+    check("expense_amount_positive", sql`${t.amountPaise} > 0`),
+    check(
+      "expense_split_type_valid",
+      sql`${t.splitType} in ('equal', 'exact', 'percent')`,
+    ),
+  ],
+);
+
+export const expenseSplits = pgTable(
+  "expense_split",
+  {
+    expenseId: uuid("expense_id")
+      .notNull()
+      .references(() => expenses.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    sharePaise: bigint("share_paise", { mode: "number" }).notNull(),
+    percentBp: integer("percent_bp"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.expenseId, t.userId] }),
+    index("expense_split_user_id_idx").on(t.userId),
+    check("expense_split_share_nonneg", sql`${t.sharePaise} >= 0`),
+  ],
+);
+
+// A payment between two members. Sender counts as having paid, receiver as owing (see lib/balances.ts).
+export const settlements = pgTable(
+  "settlement",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    fromUser: text("from_user")
+      .notNull()
+      .references(() => users.id),
+    toUser: text("to_user")
+      .notNull()
+      .references(() => users.id),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    settledOn: date("settled_on", { mode: "string" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("settlement_group_id_idx").on(t.groupId),
+    check("settlement_amount_positive", sql`${t.amountPaise} > 0`),
+    check("settlement_different_people", sql`${t.fromUser} <> ${t.toUser}`),
+  ],
+);
+
+// A repeating rule. Each due date becomes an ordinary expense (see lib/recurring.ts).
+export const recurringExpenses = pgTable(
+  "recurring_expense",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id").references(() => groups.id, { onDelete: "cascade" }),
+    paidBy: text("paid_by")
+      .notNull()
+      .references(() => users.id),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    description: text("description").notNull().default(""),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    category: text("category").notNull(),
+    splitType: text("split_type").notNull().default("equal"),
+    frequency: text("frequency").notNull(),
+    // The anchor every occurrence is counted from.
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    nextDate: date("next_date", { mode: "string" }).notNull(),
+    endDate: date("end_date", { mode: "string" }),
+    paused: boolean("paused").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("recurring_expense_group_id_idx").on(t.groupId),
+    index("recurring_expense_created_by_idx").on(t.createdBy),
+    index("recurring_expense_next_date_idx").on(t.nextDate),
+    check("recurring_expense_amount_positive", sql`${t.amountPaise} > 0`),
+    check(
+      "recurring_expense_split_type_valid",
+      sql`${t.splitType} in ('equal', 'exact', 'percent')`,
+    ),
+    check(
+      "recurring_expense_frequency_valid",
+      sql`${t.frequency} in ('weekly', 'monthly', 'yearly')`,
+    ),
+  ],
+);
+
+export const recurringSplits = pgTable(
+  "recurring_split",
+  {
+    recurringId: uuid("recurring_id")
+      .notNull()
+      .references(() => recurringExpenses.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    sharePaise: bigint("share_paise", { mode: "number" }).notNull(),
+    percentBp: integer("percent_bp"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.recurringId, t.userId] }),
+    index("recurring_split_user_id_idx").on(t.userId),
+    check("recurring_split_share_nonneg", sql`${t.sharePaise} >= 0`),
+  ],
+);

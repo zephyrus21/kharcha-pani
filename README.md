@@ -1,0 +1,167 @@
+# Kharcha Pani
+
+A mobile-first expense tracker for personal spending, built with Next.js (App Router), TypeScript, Tailwind, Postgres with Drizzle ORM, and Auth.js with phone-number and password sign-in. Amounts are stored as integer paise and displayed in INR.
+
+Status: personal expenses (add, edit, delete, categories, monthly summary), sign-in, groups with invite links, group expenses with splits and balances, payments that settle up, and WhatsApp reminders are implemented. Recurring expenses are planned for a later phase. Nothing is deployed yet.
+
+## Prerequisites
+
+- Node.js 22.18 or newer (the tests run TypeScript directly) and pnpm
+- Docker (for local Postgres), or a Neon project (see below)
+
+## 1. Install
+
+```bash
+pnpm install
+cp .env.example .env.local
+```
+
+## 2. Database
+
+### Option A: Docker (local)
+
+`docker-compose.yml` starts Postgres 17 on port 5433 with the credentials in `.env.example`.
+
+```bash
+docker compose up -d db
+```
+
+The default `DATABASE_URL` in `.env.example` already points at it:
+
+```
+DATABASE_URL=postgres://kharcha:kharcha@localhost:5433/kharcha
+```
+
+### Option B: Neon
+
+1. Create a project at neon.tech and copy the connection string (use the pooled or direct URL with `sslmode=require`).
+2. Put it in `DATABASE_URL` in `.env.local`.
+
+### Apply migrations
+
+```bash
+pnpm db:migrate
+```
+
+Run this against whichever database `DATABASE_URL` points at. Re-run it after pulling new migrations. To create a new migration after changing `db/schema.ts`, run `pnpm db:generate`.
+
+## 3. Auth secret and accounts
+
+Generate the Auth.js secret and put it in `AUTH_SECRET`:
+
+```bash
+openssl rand -base64 32
+```
+
+Nothing else is needed for sign-in. There is no OAuth client and no SMS.
+
+- **Sign up** at `/signup` with a name, an Indian mobile number and a password (8 to 128 characters). Signing up logs you in. A number is stored as `+91` followed by 10 digits, so `98765 43210`, `09876543210` and `+91 98765-43210` are the same account.
+- **The number is not verified.** Nobody receives a text, so anyone with the link can sign up with any mobile number they type. That is accepted for a personal app; do not treat the number as proof of identity.
+- **Guessing protection:** five wrong passwords in a row lock that account for 15 minutes. The message is always "Wrong phone number or password.", so it does not reveal whether a number has an account.
+- **Forgotten password:** there is no self-service reset without SMS. Run the command below yourself; it prints a new 12-character password once, which you pass on.
+
+```bash
+pnpm reset-password "98765 43210"
+```
+
+The reset also clears any lock and signs that account out on every device. Otherwise a login lasts 30 days.
+
+## 4. Environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string |
+| `AUTH_SECRET` | Auth.js session secret |
+| `CRON_SECRET` | Bearer secret that lets the daily recurring-expenses job run (see section 12) |
+
+`AUTH_URL` is not needed for local development. On Vercel, set `AUTH_URL` to your production origin if sign-in redirects to the wrong host.
+
+## 5. Scripts
+
+| Script | What it does |
+| --- | --- |
+| `pnpm dev` | Start the dev server on http://localhost:3000 |
+| `pnpm build` | Production build |
+| `pnpm start` | Serve the production build |
+| `pnpm lint` | ESLint |
+| `pnpm test` | Unit tests (node:test) and database tests against `DATABASE_URL`. Local database only, never production |
+| `pnpm db:generate` | Generate a migration from `db/schema.ts` |
+| `pnpm db:migrate` | Apply migrations to `DATABASE_URL` |
+| `pnpm reset-password <phone>` | Set a new random password for an account and print it once |
+
+## 6. Deploy to Vercel (when you are ready)
+
+1. Import the repository in Vercel.
+2. Add the environment variables above for the Production environment. Use the Neon `DATABASE_URL` and your production `AUTH_URL` if needed.
+3. Run the migrations against Neon once from your machine, using the same URL Vercel uses:
+   ```bash
+   DATABASE_URL="postgres://...neon.tech/...?sslmode=require" pnpm db:migrate
+   ```
+4. Use a new `AUTH_SECRET` for production, not your local one, and do not give Preview deployments the production `DATABASE_URL`.
+5. In the project's Firewall settings, add a rate-limit rule per IP address on **all POST requests**. The app locks one account after five wrong passwords, but only this rule limits attempts across many accounts. A rule on `/login` alone can be bypassed.
+6. Deploy, then sign up on the production site and log in once to check the session works.
+
+Do not commit `.env.local`.
+
+## 7. Install on your phone
+
+The app is a PWA with a web manifest and icons, and it has no service worker, so it needs a network connection.
+
+- **Android (Chrome):** open the site, then menu > **Install app** (or **Add to Home screen**).
+- **iOS (Safari):** open the site, tap Share > **Add to Home Screen**.
+
+It opens in standalone mode using the "Kharcha Pani" name and icon.
+
+## 8. Groups and invite links
+
+- **Create a group** from the Groups tab. You become its creator and first member.
+- **Invite people** from the group's settings. Copy the link, or tap **Share on WhatsApp** to send it with a short message.
+- **Joining:** opening a link never joins anyone. The person signs in if needed, then taps **Join group**. Joining twice is harmless.
+- **Turn off or replace the link** (creator only) from the settings. The old link stops working straight away, including on a join page that is already open. Use **New link** or **Create link** to make a fresh one.
+- Links are random 32-byte tokens, stored in the `group.invite_token` column. Non-members see a group as not found.
+
+## 9. Splits, balances and spare paise
+
+- **Add to** on the new expense form picks Personal (the default) or one of your groups. Choose who paid and how to split: **Equally** among the ticked members, **Amounts** in rupees, or **Percent** (up to two decimals). The line under the split shows the live check, such as "Adds up to ₹1,250.50", or the reason it does not add up.
+- The server recomputes every split from the submitted values, so shares shown in the browser are never trusted.
+- **Spare paise:** a split is rounded down per person, then the leftover paise go one each to the largest remainders, ties broken by user ID. ₹100 split three ways is always 33.34, 33.33, 33.33, and the result does not depend on who is listed first.
+- **Balances** are computed from expenses and their splits on every read; no running totals are stored. The group page shows what you are owed or owe, and the simplified payments between members (for example, "Ravi owes you ₹500.00"). Simplification pays the largest debtor to the largest creditor, so there are never more payments than members minus one.
+- Your share of a group expense also counts in your monthly summary. Groups shows your net per group, and filters to what you owe or what is owed to you.
+- Any member can edit or delete a group expense. The creator is kept as `created_by`.
+
+## 10. Settle up and payments
+
+- **Settle up** on a group (shown when the group has debts) records a payment: who paid, who received, the amount and the date. Each debt that involves you also has a **Settle** link that prefills that pair with the suggested amount.
+- A payment counts in balances, not in spending: it changes who owes whom, but Home and the monthly summary do not change.
+- Paying the suggested amounts brings the group to "All settled up". Paying more than is owed is allowed and flips who owes whom.
+- Payments appear in the group's **Activity** list. Any member can delete one, and the balances change back.
+- Recording a payment only records it. Nothing moves any money.
+
+## 11. WhatsApp reminders
+
+- On a group, each debt owed to you has a **Remind** link. It opens WhatsApp with a pre-written message (the amount, the group name and a link to the group). Nothing is sent by the server, and no phone numbers appear in the link or the page.
+- A friend who opens the link while signed out logs in or signs up, then lands on that group.
+
+## 12. Repeating expenses
+
+- On the add-expense screen, choose **Repeat** (weekly, monthly or yearly), and optionally an **End date**. Personal and group expenses both work.
+- A repeating expense is a rule. Each due date becomes an ordinary expense with its own date, so balances and monthly totals need no special handling. Entries already created stay when a rule is edited, paused or deleted.
+- Monthly and yearly rules keep their original day where the month allows it. A rule from the 31st lands on the last day of shorter months, then returns to the 31st.
+- Repeats are added by a daily job at `/api/cron/recurring`. On Vercel it runs from `vercel.json`, and the request must carry `Authorization: Bearer <CRON_SECRET>`. Set `CRON_SECRET` in the project's environment variables (for example `openssl rand -base64 32`).
+- The job does not run by itself on your own machine. Entries are also created whenever you save or pause a rule. To catch up locally, call the job with your secret:
+
+  ```sh
+  curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/recurring
+  ```
+
+## 13. The look and dark mode
+
+- The look is clear glass over water. On Home the month is a glass that fills as you spend; the dashed line is last month's total.
+- Choose **Appearance** on Profile: Auto follows your phone, Light and Dark override it. The choice is stored in a `theme` cookie on this device.
+- The build downloads the Anek Latin font from Google Fonts once. After that the app serves the font itself, so the phone does not contact Google.
+
+## 14. Paying by UPI
+
+- Add your UPI ID on Profile, by typing it or choosing a picture of your QR code. The picture is read on the phone and never uploaded; only the ID is stored.
+- When you owe someone who has added theirs, Settle shows a QR code with the amount, **Copy UPI ID** and **Open UPI app**. Everyone who shares a group with you can see your UPI ID.
+- The app can't see UPI payments, so record the payment yourself afterwards. Some UPI apps limit or refuse payments opened from a link; copying the ID is the most dependable way.

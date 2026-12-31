@@ -1,0 +1,477 @@
+@import "tailwindcss";
+
+/* Every colour has a light and a dark value. The html element's color-scheme decides which one applies. */
+@theme {
+  --font-sans: var(--font-anek), ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: light-dark(#dcedee, #0a222c);
+  --color-ink: light-dark(#0b2f3a, #e9f7f6);
+  --color-muted: light-dark(#264e5a, #b5d3d7);
+  --color-owed: light-dark(#07614f, #8be5c6);
+  --color-owe: light-dark(#a3122f, #ffb4a8);
+  --color-act: light-dark(#0b3f4d, #9fe6e4);
+  --color-on-act: light-dark(#f2fbfb, #06252f);
+  --color-line: light-dark(rgb(11 47 58 / 0.12), rgb(200 240 244 / 0.14));
+  --color-chip: light-dark(rgb(255 255 255 / 0.66), rgb(180 232 238 / 0.12));
+  --color-pane: light-dark(rgb(255 255 255 / 0.5), rgb(120 200 212 / 0.11));
+  --color-pill: light-dark(rgb(255 255 255 / 0.8), rgb(180 232 238 / 0.18));
+  --color-water: light-dark(#5cc4cc, #1b7082);
+  --color-deep: light-dark(#1d8b9b, #0c4a5b);
+  --color-sheet: light-dark(#ecf8f8, #10343f);
+  --color-dim: light-dark(rgb(8 50 62 / 0.3), rgb(2 12 17 / 0.6));
+  --color-rim: light-dark(rgb(255 255 255 / 0.55), rgb(190 238 242 / 0.15));
+  --color-shine: light-dark(#ffffff, rgb(214 248 250 / 0.42));
+  --color-drop: light-dark(rgb(10 70 86 / 0.5), rgb(0 0 0 / 0.65));
+}
+
+:root {
+  color-scheme: light dark;
+  --spring: linear(0, 0.36 8%, 0.78 17%, 1.04 27%, 1.09 34%, 1.05 45%, 0.99 60%, 1);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+@layer components {
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    background: linear-gradient(
+      170deg,
+      light-dark(#eef7f6, #113a47),
+      light-dark(#c5e1e6, #0a2733) 55%,
+      light-dark(#9fcfd6, #061922)
+    );
+  }
+  .backdrop::before,
+  .backdrop::after {
+    content: "";
+    position: absolute;
+    left: max(120px, calc(50% - 75px));
+    top: 260px;
+    width: 420px;
+    height: 420px;
+    border: 26px solid light-dark(rgb(255 255 255 / 0.5), rgb(96 214 224 / 0.17));
+    border-radius: 44% 56% 61% 39%;
+    filter: blur(12px);
+  }
+  .backdrop::after {
+    left: min(-190px, calc(50% - 385px));
+    top: 430px;
+    border-color: light-dark(rgb(255 255 255 / 0.4), rgb(96 214 224 / 0.12));
+  }
+
+  /* The month as a glass of water. --level is how full it is, in percent. */
+  .tumbler {
+    position: relative;
+    height: 262px;
+    overflow: hidden;
+    border-radius: 34px;
+    padding: 118px 24px 22px;
+  }
+  .water {
+    position: absolute;
+    inset: 0;
+    translate: 0 calc(100% - var(--level) * 1%);
+    transition: translate 1.5s var(--spring);
+    animation: fill 1.5s var(--spring) backwards;
+  }
+  .water > div {
+    position: absolute;
+    inset: 0;
+    color: var(--color-water);
+    animation: slosh 1.5s var(--ease);
+  }
+  .water > div::after {
+    content: "";
+    position: absolute;
+    inset: 8px -12% -60px;
+    background: linear-gradient(var(--color-water), var(--color-deep));
+  }
+  .water svg {
+    position: absolute;
+    top: -24px;
+    left: -60%;
+    width: 220%;
+    height: 34px;
+    animation: drift 9s ease-in-out infinite alternate;
+  }
+  .water svg + svg {
+    top: -29px;
+    opacity: 0.45;
+    animation-duration: 13s;
+    animation-direction: alternate-reverse;
+  }
+  .last-month {
+    position: absolute;
+    inset: 16% 24px auto;
+    border-top: 1.5px dashed color-mix(in oklab, var(--color-ink) 50%, transparent);
+    padding-top: 3px;
+    text-align: right;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  .glass {
+    background: var(--color-pane);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+    box-shadow:
+      inset 0 1px 0 var(--color-shine),
+      inset 0 0 0 1px var(--color-rim),
+      0 14px 30px -18px var(--color-drop);
+  }
+  /* A list of rows on one pane. */
+  .pane {
+    border-radius: 28px;
+    padding: 4px 16px;
+  }
+  .pane > * + * {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .btn {
+    display: flex;
+    min-height: 3.5rem;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    padding: 0 1.25rem;
+    background: var(--color-act);
+    color: var(--color-on-act);
+    font-size: 1.125rem;
+    font-weight: 650;
+    transition: scale 0.3s var(--spring), opacity 0.2s;
+  }
+  .btn-quiet {
+    background: var(--color-pane);
+    color: var(--color-ink);
+    box-shadow:
+      inset 0 1px 0 var(--color-shine),
+      inset 0 0 0 1px var(--color-line);
+  }
+  .btn-small {
+    width: auto;
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+  :is(.btn, .press):active {
+    scale: 0.955;
+  }
+
+  .field {
+    min-height: 3.25rem;
+    width: 100%;
+    border-radius: 18px;
+    border: 1px solid var(--color-line);
+    background: var(--color-chip);
+    padding: 0 1rem;
+    font-size: 1.0625rem;
+    color: var(--color-ink);
+    outline: none;
+    transition: box-shadow 0.2s, border-color 0.2s;
+  }
+  .field:focus-visible {
+    border-color: var(--color-act);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-act) 25%, transparent);
+  }
+
+  /* Sits over the fields that scroll beneath it, so it is solid and only its top edge fades. */
+  .savebar {
+    background: linear-gradient(to top, var(--color-sheet) calc(100% - 1.75rem), transparent);
+  }
+
+  /* Set --n (how many) and --at (which one). The pill slides to it. */
+  .segments {
+    --pad: 5px;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--n), 1fr);
+    border-radius: 999px;
+    padding: var(--pad);
+  }
+  .segments::before {
+    content: "";
+    position: absolute;
+    inset: var(--pad) auto var(--pad) var(--pad);
+    width: calc((100% - 2 * var(--pad)) / var(--n));
+    border-radius: 999px;
+    background: var(--color-pill);
+    box-shadow: inset 0 1px 0 var(--color-shine), 0 4px 12px -6px var(--color-drop);
+    translate: calc(var(--at) * 100%) 0;
+    transition: translate 0.55s var(--spring), opacity 0.2s;
+  }
+  .segments > * {
+    position: relative;
+    display: flex;
+    min-height: 2.75rem;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .segments > :has(:focus-visible) {
+    outline: 2px solid var(--color-act);
+    outline-offset: 2px;
+  }
+
+  .icon {
+    display: flex;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 15px;
+    background: var(--color-chip);
+    font-size: 1.3125rem;
+  }
+
+  /* Rolling digits: a column of 0 to 9, moved to the right one. */
+  .digit,
+  .symbol {
+    display: inline-block;
+    height: 1.1em;
+    line-height: 1.1em;
+    vertical-align: bottom;
+  }
+  .digit {
+    overflow: hidden;
+  }
+  .digit::before {
+    content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+    display: block;
+    white-space: pre;
+    text-align: center;
+    translate: 0 calc(var(--d) * -1.1em);
+    transition: translate 0.9s var(--ease);
+    animation: roll 1.1s var(--ease) backwards;
+  }
+  .symbol::before {
+    content: attr(data-c);
+  }
+
+  /* Sizes from the approved mockup: rows, day headings and the balance card. */
+  .row {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: center;
+    min-height: 4.125rem;
+    padding: 0.5rem 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .row small,
+  .note {
+    display: block;
+    font-size: 0.90625rem;
+    font-weight: 450;
+    color: var(--color-muted);
+  }
+  .row b,
+  .debt b {
+    font-size: 1.1875rem;
+    font-weight: 700;
+    font-stretch: 88%;
+    font-variant-numeric: tabular-nums;
+  }
+  .day {
+    padding: 0 4px;
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+  .title {
+    min-height: 2.75rem;
+    line-height: 2.75rem;
+    text-align: center;
+    font-size: 1.1875rem;
+    font-weight: 700;
+  }
+  .bal {
+    display: flex;
+    min-height: 11.875rem;
+    flex-direction: column;
+    border-radius: 34px;
+    padding: 26px 24px;
+    font-size: 1.0625rem;
+    font-weight: 500;
+  }
+  .bal .note {
+    margin-top: auto;
+  }
+  .debt {
+    display: flex;
+    min-height: 4.625rem;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  /* One line that scrolls sideways when it does not fit. */
+  .strip {
+    position: relative;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  /* A form over the current screen, which shrinks back and dims. */
+  .screen {
+    overflow-x: clip;
+    transform-origin: 50% 50vh;
+    transition: scale 0.5s var(--ease);
+  }
+  body:has(.sheet-layer) {
+    overflow: hidden;
+  }
+  body:has(.sheet-layer:not([data-closing])) .screen {
+    scale: 0.955;
+  }
+  .dim {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: var(--color-dim);
+    animation: appear 0.35s backwards;
+    transition: opacity 0.28s;
+  }
+  .sheet {
+    position: fixed;
+    inset: auto 10px calc(env(safe-area-inset-bottom) + 10px);
+    z-index: 21;
+    margin: 0 auto;
+    display: flex;
+    max-width: 27rem;
+    max-height: calc(100dvh - 3rem);
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 38px;
+    padding: 20px 22px 98px;
+    background: color-mix(in oklab, var(--color-sheet) 90%, transparent);
+    animation: rise 0.65s var(--spring) backwards;
+    transition: translate 0.28s ease-in;
+  }
+  .sheet-layer[data-closing] .dim {
+    opacity: 0;
+  }
+  .sheet-layer[data-closing] .sheet {
+    translate: 0 110%;
+  }
+
+  .page {
+    animation: page-in 0.5s var(--ease) backwards;
+  }
+  .rise {
+    animation: rise 0.6s var(--spring) backwards;
+  }
+  .pop {
+    animation: pop 0.7s var(--spring) backwards;
+  }
+  .pour {
+    animation: pour 0.75s var(--spring) backwards;
+  }
+  .nudge {
+    animation: nudge 0.4s var(--ease);
+  }
+}
+
+:is(a, button):focus-visible {
+  outline: 2px solid var(--color-act);
+  outline-offset: 2px;
+}
+
+@keyframes fill {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes drift {
+  to {
+    transform: translateX(22%);
+  }
+}
+@keyframes slosh {
+  20% {
+    rotate: -5deg;
+  }
+  45% {
+    rotate: 3.4deg;
+  }
+  70% {
+    rotate: -1.6deg;
+  }
+}
+@keyframes roll {
+  from {
+    translate: 0 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: var(--from, 24%) 0;
+  }
+}
+@keyframes rise {
+  from {
+    translate: 0 60vh;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.75;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pour {
+  from {
+    opacity: 0;
+    scale: 0.92;
+    translate: 0 -36px;
+  }
+}
+@keyframes nudge {
+  25% {
+    translate: -6px 0;
+  }
+  60% {
+    translate: 5px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+    transition: none !important;
+  }
+}

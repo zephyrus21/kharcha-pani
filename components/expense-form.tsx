@@ -1,0 +1,344 @@
+"use client";
+
+import Link from "next/link";
+import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { saveRecurring } from "@/app/actions/recurring";
+import { removeExpense, saveExpense } from "@/app/actions/expenses";
+import { CATEGORIES } from "@/lib/categories";
+import { isDate, type Frequency } from "@/lib/dates";
+import { resolveSplits } from "@/lib/expense-input";
+import { formatPaise, paiseToRupeeString, parseRupees } from "@/lib/money";
+import { repeatSummary } from "@/lib/recurring-input";
+import type { Split, SplitType } from "@/lib/split";
+import { SplitFields } from "@/components/split-fields";
+
+type Initial = { amount: string; category: string; description: string; spentOn: string };
+export type GroupOption = { id: string; name: string; members: { id: string; label: string }[] };
+export type InitialGroup = { groupId: string; paidBy: string; splitType: SplitType; splits: Split[] };
+
+const SAVE_BAR =
+  "sticky bottom-0 -mx-5 -mb-5 mt-auto flex flex-col gap-2 rounded-b-[34px] savebar px-5 pt-7 pb-[calc(env(safe-area-inset-bottom)+1rem)]";
+
+const everyone = (members: { id: string }[], on: boolean) =>
+  Object.fromEntries(members.map((m) => [m.id, on]));
+
+export function ExpenseForm({
+  id,
+  initial,
+  initialGroup,
+  today,
+  currentUserId,
+  groups,
+  preselectGroupId,
+  schedule,
+  title,
+  backHref,
+  footer,
+  sheet = false,
+}: {
+  id: string | null;
+  initial?: Initial;
+  initialGroup?: InitialGroup;
+  today: string;
+  currentUserId: string;
+  groups: GroupOption[];
+  preselectGroupId?: string;
+  // Shows the Repeat field. With ruleId set, this edits that repeating rule instead of adding an expense.
+  schedule?: { ruleId?: string; frequency?: Frequency; endDate?: string };
+  title?: string;
+  backHref?: string;
+  footer?: ReactNode;
+  // Inside a sheet the form has no page header, and Save stays put while the fields scroll.
+  sheet?: boolean;
+}) {
+  const ruleId = schedule?.ruleId;
+  const editingRule = ruleId !== undefined;
+  const [state, formAction, pending] = useActionState(
+    ruleId !== undefined ? saveRecurring.bind(null, ruleId) : saveExpense.bind(null, id),
+    {},
+  );
+  const [repeat, setRepeat] = useState<"" | Frequency>(schedule?.frequency ?? "");
+  const [endDate, setEndDate] = useState(schedule?.endDate ?? "");
+
+  // A second tap before the pending state renders must not submit again. Cleared when a new result arrives.
+  const sending = useRef(false);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    sending.current = false;
+  }, [state]);
+  // Bring the chosen category into view when it starts off the edge of the row.
+  useEffect(() => {
+    const chosen = strip.current?.querySelector<HTMLElement>("label:has(:checked)");
+    if (strip.current && chosen) strip.current.scrollLeft = chosen.offsetLeft - strip.current.clientWidth / 2 + chosen.offsetWidth / 2;
+  }, []);
+  const [amount, setAmount] = useState(initial?.amount ?? "");
+  const [category, setCategory] = useState(initial?.category ?? "food");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [spentOn, setSpentOn] = useState(initial?.spentOn ?? today);
+
+  const startGroupId = initialGroup?.groupId ?? preselectGroupId ?? "";
+  const membersOf = (groupId: string) => groups.find((g) => g.id === groupId)?.members ?? [];
+  const startMembers = membersOf(startGroupId);
+
+  const [groupId, setGroupId] = useState(startGroupId);
+  const [paidBy, setPaidBy] = useState(initialGroup?.paidBy ?? currentUserId);
+  const [splitType, setSplitType] = useState<SplitType>(initialGroup?.splitType ?? "equal");
+  const [checked, setChecked] = useState<Record<string, boolean>>(() =>
+    initialGroup
+      ? Object.fromEntries(startMembers.map((m) => [m.id, initialGroup.splits.some((s) => s.userId === m.id)]))
+      : everyone(startMembers, true),
+  );
+  const [amounts, setAmounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries((initialGroup?.splits ?? []).map((s) => [s.userId, paiseToRupeeString(s.sharePaise)])),
+  );
+  const [percents, setPercents] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      (initialGroup?.splits ?? []).flatMap((s) =>
+        s.percentBp === null ? [] : [[s.userId, paiseToRupeeString(s.percentBp)]],
+      ),
+    ),
+  );
+
+  // Changing the group puts payer and split back to defaults. Switching split type keeps what was typed.
+  function changeGroup(next: string) {
+    setGroupId(next);
+    setPaidBy(currentUserId);
+    setSplitType("equal");
+    setChecked(everyone(membersOf(next), true));
+    setAmounts({});
+    setPercents({});
+  }
+
+  const members = membersOf(groupId);
+  const amountPaise = parseRupees(amount);
+  const memberIds = members.map((m) => m.id).filter((userId) => checked[userId]);
+  const values = splitType === "exact" ? amounts : splitType === "percent" ? percents : {};
+  const preview = groupId && amountPaise !== null ? resolveSplits(splitType, amountPaise, memberIds, values) : null;
+  const shares = preview?.ok ? Object.fromEntries(preview.splits.map((s) => [s.userId, s.sharePaise])) : {};
+  const status =
+    preview && amountPaise !== null
+      ? preview.ok
+        ? { ok: true, text: `Adds up to ${formatPaise(amountPaise)}` }
+        : { ok: false, text: preview.error }
+      : null;
+
+  const groupName = groups.find((g) => g.id === groupId)?.name;
+
+  const endValid = endDate === "" || isDate(endDate);
+  const scheduleText =
+    repeat !== "" && !editingRule && isDate(spentOn) && endValid
+      ? repeatSummary({ frequency: repeat, date: spentOn, endDate: endDate || null }, today)
+      : "";
+
+  const form = (
+        <form
+          action={formAction}
+          onSubmit={(e) => {
+            // React resets the form after an action, which puts the category back to its default even on an error.
+            e.preventDefault();
+            if (sending.current) return;
+            sending.current = true;
+            const data = new FormData(e.currentTarget);
+            startTransition(() => formAction(data));
+          }}
+          className={sheet ? "flex min-h-0 flex-1 flex-col" : "glass rise flex flex-1 flex-col rounded-[34px] p-5"}
+        >
+          <div className={`flex flex-col gap-3 ${sheet ? "-mx-[22px] min-h-0 flex-1 overflow-y-auto px-[22px]" : ""}`}>
+          <label>
+            <span className="sr-only">Description (optional)</span>
+            <input
+              name="description"
+              maxLength={200}
+              autoComplete="off"
+              placeholder="What was it for?"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="min-h-11 w-full border-b-2 border-transparent bg-transparent text-[17px] font-medium outline-none placeholder:text-muted focus:border-line"
+            />
+          </label>
+          <label className="-mt-3 flex items-center border-b-2 border-transparent focus-within:border-line" style={{ fontStretch: "82%" }}>
+            <span className="sr-only">Amount (₹)</span>
+            <span aria-hidden="true" className="text-[66px] leading-none font-[750]">
+              ₹
+            </span>
+            <input
+              name="amount"
+              inputMode="decimal"
+              autoFocus
+              autoComplete="off"
+              placeholder="0"
+              value={amount}
+              style={{ fontSize: Math.min(66, Math.floor(560 / Math.max(amount.length, 1))) }}
+              onChange={(e) => setAmount(e.target.value)}
+              className="min-h-[72px] w-full min-w-0 bg-transparent leading-none font-[750] tracking-tight tabular-nums text-ink outline-none placeholder:text-muted/50"
+            />
+          </label>
+
+          <fieldset className="min-w-0">
+            <legend className="sr-only">Category</legend>
+            <div ref={strip} className={`strip py-2 ${sheet ? "-mx-[22px] px-[22px]" : "-mx-5 px-5"}`}>
+              {CATEGORIES.map((c) => (
+                <label
+                  key={c.id}
+                  className="flex h-[62px] w-[76px] shrink-0 cursor-pointer flex-col items-center justify-center rounded-[20px] bg-chip text-sm font-medium shadow-[inset_0_0_0_1px_var(--color-line)] transition-[scale,background-color,color] duration-300 ease-(--spring) has-[:checked]:scale-105 has-[:checked]:bg-act has-[:checked]:text-on-act has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-act"
+                >
+                  <input
+                    type="radio"
+                    name="category"
+                    value={c.id}
+                    checked={category === c.id}
+                    onChange={() => setCategory(c.id)}
+                    className="sr-only"
+                  />
+                  <span aria-hidden="true" className="text-[21px] leading-tight">
+                    {c.emoji}
+                  </span>
+                  {c.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="grid grid-cols-2 gap-3">
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="text-sm text-muted">{editingRule ? "Next date" : "Date"}</span>
+            <input
+              type="date"
+              name="spentOn"
+              value={spentOn}
+              onChange={(e) => setSpentOn(e.target.value)}
+              className="field"
+            />
+          </label>
+          {schedule && (
+            <>
+              <label className="flex flex-col gap-1">
+                <span className="text-sm text-muted">Repeat</span>
+                <select
+                  name="repeat"
+                  value={repeat}
+                  onChange={(e) => setRepeat(e.target.value as "" | Frequency)}
+                  className="field"
+                >
+                  {!editingRule && <option value="">Never</option>}
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="yearly">Yearly</option>
+                </select>
+              </label>
+
+              {repeat !== "" && (
+                <label className="flex flex-col gap-1">
+                  <span className="text-sm text-muted">End date (optional)</span>
+                  <input
+                    type="date"
+                    name="endDate"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="field"
+                  />
+                </label>
+              )}
+
+              {scheduleText && <p className="col-span-2 text-sm text-muted">{scheduleText}</p>}
+              {editingRule && <p className="col-span-2 text-sm text-muted">Changes apply to future expenses only.</p>}
+            </>
+          )}
+          {initialGroup ? (
+            <p className="col-span-2 text-sm text-muted">
+              Group: <span className="font-semibold text-ink">{groupName}</span>
+            </p>
+          ) : (
+            groups.length > 0 && (
+              <label className="col-span-2 flex min-w-0 flex-col gap-1">
+                <span className="text-sm text-muted">Add to</span>
+                <select
+                  name="groupId"
+                  value={groupId}
+                  onChange={(e) => changeGroup(e.target.value)}
+                  className="field"
+                >
+                  <option value="">Personal</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
+          )}
+          </div>
+
+          {groupId && (
+            <SplitFields
+              members={members}
+              currentUserId={currentUserId}
+              paidBy={paidBy}
+              onPaidBy={setPaidBy}
+              splitType={splitType}
+              onSplitType={setSplitType}
+              checked={checked}
+              onChecked={(userId, on) => setChecked((prev) => ({ ...prev, [userId]: on }))}
+              amounts={amounts}
+              onAmount={(userId, v) => setAmounts((prev) => ({ ...prev, [userId]: v }))}
+              percents={percents}
+              onPercent={(userId, v) => setPercents((prev) => ({ ...prev, [userId]: v }))}
+              shares={shares}
+              status={status}
+            />
+          )}
+          </div>
+
+          <div className={sheet ? "flex flex-col gap-2 pt-3" : SAVE_BAR}>
+            {state.error && (
+              <p key={state.error} role="alert" className="nudge text-sm font-medium text-owe">
+                {state.error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={pending}
+              className="btn disabled:opacity-60"
+            >
+              {pending ? "Saving…" : editingRule ? "Save" : "Save expense"}
+            </button>
+          </div>
+        </form>
+  );
+  if (sheet) return form;
+
+  return (
+      <main className="flex flex-1 flex-col gap-6 px-5 pt-4 pb-6">
+        <header className="flex items-center gap-2 px-1">
+          <Link
+            href={backHref ?? (groupId ? `/groups/${groupId}` : "/")}
+            className="flex min-h-11 items-center pr-3 text-base font-semibold text-ink"
+          >
+            ← Back
+          </Link>
+          <h1 className="text-xl font-bold">{title ?? (id === null ? "New expense" : "Edit expense")}</h1>
+        </header>
+
+        {form}
+
+        {id !== null && (
+          <form
+            action={removeExpense.bind(null, id)}
+            onSubmit={(e) => {
+              if (!window.confirm("Delete this expense?")) e.preventDefault();
+            }}
+          >
+            <button
+              type="submit"
+              className="glass press flex min-h-13 w-full items-center justify-center rounded-full text-base font-semibold text-owe transition-[scale] duration-300 ease-(--spring)"
+            >
+              Delete expense
+            </button>
+          </form>
+        )}
+
+        {footer}
+      </main>
+  );
+}

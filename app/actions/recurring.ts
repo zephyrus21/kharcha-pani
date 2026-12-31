@@ -1,0 +1,51 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { todayIST } from "@/lib/dates";
+import { parseExpenseInput, parseGroupExpenseInput } from "@/lib/expense-input";
+import { parseSchedule } from "@/lib/recurring-input";
+import { deleteRecurring, getRecurring, setRecurringPaused, updateRecurring } from "@/lib/recurring";
+import { requireUser } from "@/lib/session";
+
+// Edits a repeating rule. Group rules take the group form; personal rules take the personal one.
+export async function saveRecurring(
+  id: string,
+  _prev: { error?: string },
+  form: FormData,
+): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const stored = await getRecurring(user.id, id);
+  if (!stored) return { error: "Repeating expense not found." };
+
+  const schedule = parseSchedule(form);
+  if (!schedule.ok) return { error: schedule.error };
+  const input = stored.groupId ? parseGroupExpenseInput(form) : parseExpenseInput(form);
+  if (!input.ok) return { error: input.error };
+
+  const result = await updateRecurring(user.id, id, input.value, schedule.value, todayIST());
+  if (!result.ok) return { error: result.error };
+
+  revalidatePath("/");
+  revalidatePath("/recurring");
+  redirect(stored.groupId ? `/recurring?group=${stored.groupId}` : "/recurring");
+}
+
+export async function setRecurringPausedAction(id: string, paused: boolean): Promise<void> {
+  const user = await requireUser();
+  const stored = await getRecurring(user.id, id);
+  if (typeof paused === "boolean") await setRecurringPaused(user.id, id, paused, todayIST());
+
+  revalidatePath("/");
+  revalidatePath("/recurring");
+  redirect(stored?.groupId ? `/recurring?group=${stored.groupId}` : "/recurring");
+}
+
+export async function removeRecurring(id: string): Promise<void> {
+  const user = await requireUser();
+  const stored = await getRecurring(user.id, id);
+  await deleteRecurring(user.id, id);
+
+  revalidatePath("/recurring");
+  redirect(stored?.groupId ? `/recurring?group=${stored.groupId}` : "/recurring");
+}

@@ -1,0 +1,1 @@
+ALTER TABLE "expense" ALTER COLUMN "category" SET NOT NULL;

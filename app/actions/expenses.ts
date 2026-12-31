@@ -1,0 +1,93 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { todayIST } from "@/lib/dates";
+import { parseExpenseInput, parseGroupExpenseInput } from "@/lib/expense-input";
+import {
+  createGroupExpense,
+  createPersonalExpense,
+  deleteGroupExpense,
+  deletePersonalExpense,
+  getGroupExpense,
+  updateGroupExpense,
+  updatePersonalExpense,
+} from "@/lib/expenses";
+import { parseSchedule } from "@/lib/recurring-input";
+import { createRecurring } from "@/lib/recurring";
+import { requireUser } from "@/lib/session";
+
+export async function saveExpense(
+  id: string | null,
+  _prev: { error?: string },
+  form: FormData,
+): Promise<{ error?: string }> {
+  const user = await requireUser();
+
+  // A new expense is a group expense when a group is submitted. An existing one keeps the group it has.
+  const submitted = form.get("groupId");
+  const submittedGroupId = typeof submitted === "string" ? submitted.trim() : "";
+  const stored = id === null ? null : await getGroupExpense(user.id, id);
+  const groupId = id === null ? submittedGroupId || null : (stored?.groupId ?? null);
+
+  // A new expense with Repeat set becomes a rule; the entry for today (or any missed date) is created right away.
+  const repeat = form.get("repeat");
+  if (id === null && typeof repeat === "string" && repeat.trim() !== "") {
+    const schedule = parseSchedule(form);
+    if (!schedule.ok) return { error: schedule.error };
+    const input = groupId ? parseGroupExpenseInput(form) : parseExpenseInput(form);
+    if (!input.ok) return { error: input.error };
+
+    const created = await createRecurring(user.id, groupId, input.value, schedule.value, todayIST());
+    if (!created.ok) return { error: created.error };
+    revalidatePath("/");
+    revalidatePath("/recurring");
+    if (groupId) revalidatePath(`/groups/${groupId}`);
+    redirect(groupId ? `/recurring?group=${groupId}` : "/recurring");
+  }
+
+  if (groupId) {
+    const parsed = parseGroupExpenseInput(form);
+    if (!parsed.ok) return { error: parsed.error };
+
+    if (id === null) {
+      if (!(await createGroupExpense(user.id, groupId, parsed.value)))
+        return { error: "Choose people from this group." };
+    } else if (!(await updateGroupExpense(user.id, id, parsed.value))) {
+      return { error: "Expense not found." };
+    }
+
+    revalidatePath("/");
+    revalidatePath("/groups");
+    revalidatePath(`/groups/${groupId}`);
+    redirect(`/groups/${groupId}`);
+  }
+
+  const parsed = parseExpenseInput(form);
+  if (!parsed.ok) return { error: parsed.error };
+
+  if (id === null) {
+    await createPersonalExpense(user.id, parsed.value);
+  } else if (!(await updatePersonalExpense(user.id, id, parsed.value))) {
+    return { error: "Expense not found." };
+  }
+
+  revalidatePath("/");
+  redirect("/");
+}
+
+export async function removeExpense(id: string): Promise<void> {
+  const user = await requireUser();
+  const stored = await getGroupExpense(user.id, id);
+  if (stored?.groupId) {
+    await deleteGroupExpense(user.id, id);
+    revalidatePath("/");
+    revalidatePath("/groups");
+    revalidatePath(`/groups/${stored.groupId}`);
+    redirect(`/groups/${stored.groupId}`);
+  }
+
+  await deletePersonalExpense(user.id, id);
+  revalidatePath("/");
+  redirect("/");
+}
