@@ -66,7 +66,7 @@ body {
     height: 420px;
     border: 26px solid light-dark(rgb(255 255 255 / 0.5), rgb(96 214 224 / 0.17));
     border-radius: 44% 56% 61% 39%;
-    filter: blur(12px);
+    filter: blur(18px);
   }
   .backdrop::after {
     left: min(-190px, calc(50% - 385px));
@@ -107,13 +107,13 @@ body {
     left: -60%;
     width: 220%;
     height: 34px;
-    animation: drift 9s ease-in-out infinite alternate;
+    /* There and back once, then still: an endless animation keeps a phone's graphics busy. */
+    animation: drift 4s ease-in-out 2 alternate;
   }
   .water svg + svg {
     top: -29px;
     opacity: 0.45;
-    animation-duration: 13s;
-    animation-direction: alternate-reverse;
+    animation-duration: 5.5s;
   }
   .last-month {
     position: absolute;
@@ -127,8 +127,6 @@ body {
 
   .glass {
     background: var(--color-pane);
-    -webkit-backdrop-filter: blur(20px) saturate(1.5);
-    backdrop-filter: blur(20px) saturate(1.5);
     box-shadow:
       inset 0 1px 0 var(--color-shine),
       inset 0 0 0 1px var(--color-rim),
@@ -341,6 +339,11 @@ body {
     transform-origin: 50% 50vh;
     transition: scale 0.5s var(--ease);
   }
+  /* Real blur is slow on phones, so only the bar that content scrolls under has it. */
+  nav > .glass {
+    -webkit-backdrop-filter: blur(14px) saturate(1.5);
+    backdrop-filter: blur(14px) saturate(1.5);
+  }
   body:has(.sheet-layer) {
     overflow: hidden;
   }
@@ -367,7 +370,7 @@ body {
     overflow: hidden;
     border-radius: 38px;
     padding: 20px 22px 98px;
-    background: color-mix(in oklab, var(--color-sheet) 90%, transparent);
+    background: var(--color-sheet);
     animation: rise 0.65s var(--spring) backwards;
     transition: translate 0.28s ease-in;
   }

@@ -10,10 +10,8 @@ type Query = string | string[] | undefined;
 // Used by the full page and by the sheet that opens over the group.
 export async function Settle({ id, from, to, sheet }: { id: string; from: Query; to: Query; sheet?: boolean }) {
   const user = await requireUser();
-  const group = await getGroup(user.id, id);
-  if (!group) notFound();
-  const ledger = await getGroupLedger(user.id, id);
-  if (!ledger) notFound();
+  const [group, ledger] = await Promise.all([getGroup(user.id, id), getGroupLedger(user.id, id)]);
+  if (!group || !ledger) notFound();
 
   // Prefill: the pair in the URL if it is a current debt, else the first debt involving me, else the first debt.
   const wantFrom = typeof from === "string" ? from : "";

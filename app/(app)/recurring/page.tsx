@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { CATEGORIES } from "@/lib/categories";
 import { fullDate, type Frequency } from "@/lib/dates";
+import { recurringEnabled } from "@/lib/flags";
 import { getGroup } from "@/lib/groups";
 import { formatPaise } from "@/lib/money";
 import { listRecurring } from "@/lib/recurring";
@@ -16,6 +18,7 @@ export default async function RecurringListPage({
 }: {
   searchParams: Promise<{ group?: string | string[] }>;
 }) {
+  if (!recurringEnabled()) notFound();
   const user = await requireUser();
   const { group } = await searchParams;
   // Anything that is not a group I am in shows everything.

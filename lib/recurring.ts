@@ -76,38 +76,40 @@ export async function createDue(tx: Tx, id: string, today: string): Promise<numb
     .where(eq(recurringSplits.recurringId, id));
   const frequency = rule.frequency as Frequency;
 
+  const dates: string[] = [];
   let due = rule.nextDate;
-  let created = 0;
   while (due <= today && (rule.endDate === null || due <= rule.endDate)) {
-    const [row] = await tx
-      .insert(expenses)
-      .values({
+    dates.push(due);
+    due = nextOccurrence(rule.startDate, frequency, due);
+  }
+  if (dates.length === 0) return 0;
+
+  // One insert for all entries: the database can be far away, so a query per entry would be slow.
+  const rows = await tx
+    .insert(expenses)
+    .values(
+      dates.map((date) => ({
         groupId: rule.groupId,
         paidBy: rule.paidBy,
         createdBy: rule.createdBy,
         description: rule.description,
         amountPaise: rule.amountPaise,
         category: rule.category,
-        spentOn: due,
+        spentOn: date,
         splitType: rule.splitType,
         recurringId: id,
-        recurringOn: due,
-      })
-      .onConflictDoNothing({ target: [expenses.recurringId, expenses.recurringOn] })
-      .returning({ id: expenses.id });
-    if (row) {
-      await tx
-        .insert(expenseSplits)
-        .values(splits.map((s) => ({ expenseId: row.id, ...s })));
-      created++;
-    }
-    due = nextOccurrence(rule.startDate, frequency, due);
+        recurringOn: date,
+      })),
+    )
+    .onConflictDoNothing({ target: [expenses.recurringId, expenses.recurringOn] })
+    .returning({ id: expenses.id });
+  if (rows.length > 0) {
+    await tx
+      .insert(expenseSplits)
+      .values(rows.flatMap((row) => splits.map((s) => ({ expenseId: row.id, ...s }))));
   }
-
-  if (due !== rule.nextDate) {
-    await tx.update(recurringExpenses).set({ nextDate: due }).where(eq(recurringExpenses.id, id));
-  }
-  return created;
+  await tx.update(recurringExpenses).set({ nextDate: due }).where(eq(recurringExpenses.id, id));
+  return rows.length;
 }
 
 export async function createRecurring(

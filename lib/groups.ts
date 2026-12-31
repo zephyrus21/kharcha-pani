@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { expenseSplits, expenses, groupMembers, groups, settlements, users } from "../db/schema.ts";
 import { netBalances, simplifyDebts } from "./balances.ts";
@@ -79,116 +79,80 @@ export async function listGroups(userId: string) {
     .orderBy(desc(groups.createdAt));
 }
 
-// Null for non-members. Nets and items are summed in SQL; debts are simplified in lib/balances.ts.
+// Null for non-members. Debts are simplified in lib/balances.ts.
 // A payment counts as the sender having paid and the receiver having owed, so nets need no special case.
+// The reads run together, because each trip to the database is slow. They need no shared snapshot: an expense
+// arrives in the same row as its splits, so each expense and each payment adds up to zero on its own.
 export async function getGroupLedger(userId: string, groupId: string) {
   if (!isUuid(groupId)) return null;
-  const [member] = await db
-    .select({ userId: groupMembers.userId })
-    .from(groupMembers)
-    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
-    .limit(1);
+  const [[member], rows, payments] = await Promise.all([
+    db
+      .select({ userId: groupMembers.userId })
+      .from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
+      .limit(1),
+    db
+      .select({
+        id: expenses.id,
+        description: expenses.description,
+        category: expenses.category,
+        spentOn: expenses.spentOn,
+        amountPaise: expenses.amountPaise,
+        paidBy: expenses.paidBy,
+        createdAt: expenses.createdAt,
+        shares: sql<Record<string, number>>`(select coalesce(json_object_agg(s.user_id, s.share_paise), '{}') from expense_split s where s.expense_id = expense.id)`,
+      })
+      .from(expenses)
+      .where(eq(expenses.groupId, groupId))
+      .orderBy(desc(expenses.spentOn), desc(expenses.createdAt)),
+    db
+      .select({
+        id: settlements.id,
+        fromUser: settlements.fromUser,
+        toUser: settlements.toUser,
+        amountPaise: settlements.amountPaise,
+        settledOn: settlements.settledOn,
+        createdAt: settlements.createdAt,
+      })
+      .from(settlements)
+      .where(eq(settlements.groupId, groupId))
+      .orderBy(desc(settlements.settledOn), desc(settlements.createdAt)),
+  ]);
   if (!member) return null;
 
-  // One snapshot for all three reads: a save landing between them would leave balances that do not sum to zero.
-  return db.transaction(
-    async (tx) => {
-      const paid = await tx
-        .select({
-          userId: expenses.paidBy,
-          paise: sql<number>`sum(${expenses.amountPaise})::bigint`.mapWith(Number),
-        })
-        .from(expenses)
-        .where(eq(expenses.groupId, groupId))
-        .groupBy(expenses.paidBy);
-      const owed = await tx
-        .select({
-          userId: expenseSplits.userId,
-          paise: sql<number>`sum(${expenseSplits.sharePaise})::bigint`.mapWith(Number),
-        })
-        .from(expenseSplits)
-        .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
-        .where(eq(expenses.groupId, groupId))
-        .groupBy(expenseSplits.userId);
-
-      const sentOut = await tx
-        .select({
-          userId: settlements.fromUser,
-          paise: sql<number>`sum(${settlements.amountPaise})::bigint`.mapWith(Number),
-        })
-        .from(settlements)
-        .where(eq(settlements.groupId, groupId))
-        .groupBy(settlements.fromUser);
-      const receivedIn = await tx
-        .select({
-          userId: settlements.toUser,
-          paise: sql<number>`sum(${settlements.amountPaise})::bigint`.mapWith(Number),
-        })
-        .from(settlements)
-        .where(eq(settlements.groupId, groupId))
-        .groupBy(settlements.toUser);
-      const payments = await tx
-        .select({
-          id: settlements.id,
-          fromUser: settlements.fromUser,
-          toUser: settlements.toUser,
-          amountPaise: settlements.amountPaise,
-          settledOn: settlements.settledOn,
-          createdAt: settlements.createdAt,
-        })
-        .from(settlements)
-        .where(eq(settlements.groupId, groupId))
-        .orderBy(desc(settlements.settledOn), desc(settlements.createdAt));
-
-      const net = netBalances([...paid, ...sentOut], [...owed, ...receivedIn]);
-      const items = await tx
-        .select({
-          id: expenses.id,
-          description: expenses.description,
-          category: expenses.category,
-          spentOn: expenses.spentOn,
-          amountPaise: expenses.amountPaise,
-          paidBy: expenses.paidBy,
-          createdAt: expenses.createdAt,
-          mySharePaise: sql<number>`coalesce(${expenseSplits.sharePaise}, 0)`.mapWith(Number),
-        })
-        .from(expenses)
-        .leftJoin(
-          expenseSplits,
-          and(eq(expenseSplits.expenseId, expenses.id), eq(expenseSplits.userId, userId)),
-        )
-        .where(eq(expenses.groupId, groupId))
-        .orderBy(desc(expenses.spentOn), desc(expenses.createdAt));
-
-      return { net, debts: simplifyDebts(net), items, settlements: payments };
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" },
+  const net = netBalances(
+    [
+      ...rows.map((e) => ({ userId: e.paidBy, paise: e.amountPaise })),
+      ...payments.map((p) => ({ userId: p.fromUser, paise: p.amountPaise })),
+    ],
+    [
+      ...rows.flatMap((e) => Object.entries(e.shares).map(([id, paise]) => ({ userId: id, paise }))),
+      ...payments.map((p) => ({ userId: p.toUser, paise: p.amountPaise })),
+    ],
   );
+  const items = rows.map(({ shares, ...e }) => ({ ...e, mySharePaise: shares[userId] ?? 0 }));
+  return { net, debts: simplifyDebts(net), items, settlements: payments };
 }
 
+function groupIdsOf(userId: string) {
+  return db.select({ id: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId));
+}
+
+// Null for non-members. One query: a row per member, each carrying the group.
 export async function getGroup(userId: string, id: string) {
   if (!isUuid(id)) return null;
-  const [group] = await db
+  const rows = await db
     .select({
-      id: groups.id,
-      name: groups.name,
-      createdBy: groups.createdBy,
-      inviteToken: groups.inviteToken,
+      group: { id: groups.id, name: groups.name, createdBy: groups.createdBy, inviteToken: groups.inviteToken },
+      member: { id: users.id, name: users.name, image: users.image, upiId: users.upiId },
     })
     .from(groups)
-    .innerJoin(groupMembers, and(eq(groupMembers.groupId, groups.id), eq(groupMembers.userId, userId)))
-    .where(eq(groups.id, id))
-    .limit(1);
-  if (!group) return null;
-
-  const members = await db
-    .select({ id: users.id, name: users.name, image: users.image, upiId: users.upiId })
-    .from(groupMembers)
+    .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
     .innerJoin(users, eq(users.id, groupMembers.userId))
-    .where(eq(groupMembers.groupId, id))
+    .where(and(eq(groups.id, id), inArray(groups.id, groupIdsOf(userId))))
     .orderBy(asc(groupMembers.joinedAt), asc(groupMembers.userId));
-
-  return { ...group, members };
+  if (rows.length === 0) return null;
+  return { ...rows[0].group, members: rows.map((row) => row.member) };
 }
 
 // Only the creator may change the link. The WHERE clause is the check, so a direct call is covered too.
@@ -239,15 +203,18 @@ export async function joinGroup(userId: string, token: string): Promise<string |
 
 // Every group I am in, with its members, for the expense form's "Add to" and "Paid by" fields.
 export async function listGroupOptions(userId: string) {
-  const rows = await listGroups(userId);
-  return Promise.all(
-    rows.map(async (row) => {
-      const group = await getGroup(userId, row.id);
-      return {
-        id: row.id,
-        name: row.name,
-        members: (group?.members ?? []).map((m) => ({ id: m.id, label: m.name })),
-      };
-    }),
-  );
+  const rows = await db
+    .select({ id: groups.id, name: groups.name, member: { id: users.id, label: users.name } })
+    .from(groups)
+    .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
+    .innerJoin(users, eq(users.id, groupMembers.userId))
+    .where(inArray(groups.id, groupIdsOf(userId)))
+    .orderBy(desc(groups.createdAt), asc(groups.id), asc(groupMembers.joinedAt), asc(groupMembers.userId));
+  const options = new Map<string, { id: string; name: string; members: { id: string; label: string }[] }>();
+  for (const { id, name, member } of rows) {
+    const option = options.get(id) ?? { id, name, members: [] };
+    option.members.push(member);
+    options.set(id, option);
+  }
+  return [...options.values()];
 }

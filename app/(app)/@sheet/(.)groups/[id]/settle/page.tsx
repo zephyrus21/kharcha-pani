@@ -1,5 +1,4 @@
 import { Settle } from "@/components/settle";
-import { Sheet } from "@/components/sheet";
 
 export default async function SettleSheet({
   params,
@@ -10,9 +9,5 @@ export default async function SettleSheet({
 }) {
   const { id } = await params;
   const { from, to } = await searchParams;
-  return (
-    <Sheet label="Settle up">
-      <Settle id={id} from={from} to={to} sheet />
-    </Sheet>
-  );
+  return <Settle id={id} from={from} to={to} sheet />;
 }

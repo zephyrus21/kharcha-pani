@@ -5,6 +5,7 @@ import { ExpenseForm } from "@/components/expense-form";
 import { todayIST, type Frequency } from "@/lib/dates";
 import { listGroupOptions } from "@/lib/groups";
 import { paiseToRupeeString } from "@/lib/money";
+import { recurringEnabled } from "@/lib/flags";
 import { getRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
 import type { SplitType } from "@/lib/split";
@@ -15,6 +16,7 @@ const dangerClass =
   "glass press flex min-h-13 w-full items-center justify-center rounded-full text-base font-semibold text-owe transition-[scale] duration-300 ease-(--spring)";
 
 export default async function EditRecurringPage({ params }: { params: Promise<{ id: string }> }) {
+  if (!recurringEnabled()) notFound();
   const user = await requireUser();
   const { id } = await params;
   const rule = await getRecurring(user.id, id);

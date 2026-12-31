@@ -16,10 +16,8 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   // A logged-out friend who opens a group link is sent back here after signing in.
   const user = await requireUser(isUuid(id) ? `/groups/${id}` : undefined);
-  const group = await getGroup(user.id, id);
-  if (!group) notFound();
-  const ledger = await getGroupLedger(user.id, id);
-  if (!ledger) notFound();
+  const [group, ledger] = await Promise.all([getGroup(user.id, id), getGroupLedger(user.id, id)]);
+  if (!group || !ledger) notFound();
 
   const nameOf = (userId: string) => {
     if (userId === user.id) return "You";

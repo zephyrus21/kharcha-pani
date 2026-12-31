@@ -13,6 +13,7 @@ import {
   updateGroupExpense,
   updatePersonalExpense,
 } from "@/lib/expenses";
+import { recurringEnabled } from "@/lib/flags";
 import { parseSchedule } from "@/lib/recurring-input";
 import { createRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
@@ -33,6 +34,7 @@ export async function saveExpense(
   // A new expense with Repeat set becomes a rule; the entry for today (or any missed date) is created right away.
   const repeat = form.get("repeat");
   if (id === null && typeof repeat === "string" && repeat.trim() !== "") {
+    if (!recurringEnabled()) return { error: "Repeating expenses are turned off." };
     const schedule = parseSchedule(form);
     if (!schedule.ok) return { error: schedule.error };
     const input = groupId ? parseGroupExpenseInput(form) : parseExpenseInput(form);

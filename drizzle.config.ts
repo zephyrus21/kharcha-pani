@@ -7,5 +7,6 @@ export default defineConfig({
   dialect: "postgresql",
   schema: "./db/schema.ts",
   out: "./drizzle",
-  dbCredentials: { url: process.env.DATABASE_URL! },
+  // Migrations need Neon's direct address, not the pooled one the app uses. Other addresses are unchanged.
+  dbCredentials: { url: process.env.DATABASE_URL!.replace("-pooler.", ".") },
 });

@@ -1,5 +1,6 @@
 import { ExpenseForm } from "@/components/expense-form";
 import { todayIST } from "@/lib/dates";
+import { recurringEnabled } from "@/lib/flags";
 import { listGroupOptions } from "@/lib/groups";
 import { requireUser } from "@/lib/session";
 
@@ -15,7 +16,7 @@ export async function NewExpense({ group, sheet }: { group?: string | string[]; 
       currentUserId={user.id}
       groups={groups}
       preselectGroupId={preselectGroupId}
-      schedule={{}}
+      schedule={recurringEnabled() ? {} : undefined}
       sheet={sheet}
     />
   );

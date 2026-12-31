@@ -4,6 +4,7 @@ import { signOut } from "@/auth";
 import { Avatar } from "@/components/avatar";
 import { ThemePicker } from "@/components/theme-picker";
 import { UpiForm } from "@/components/upi-form";
+import { recurringEnabled } from "@/lib/flags";
 import { getOwnContact } from "@/lib/accounts";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { requireUser } from "@/lib/session";
@@ -30,12 +31,14 @@ export default async function ProfilePage() {
       </div>
       <UpiForm saved={upiId} />
       <ThemePicker initial={theme} />
-      <Link
-        href="/recurring"
-        className="btn btn-quiet"
-      >
-        Repeating expenses
-      </Link>
+      {recurringEnabled() && (
+        <Link
+          href="/recurring"
+          className="btn btn-quiet"
+        >
+          Repeating expenses
+        </Link>
+      )}
       <form action={logout}>
         <button
           type="submit"

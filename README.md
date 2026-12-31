@@ -18,24 +18,22 @@ cp .env.example .env.local
 
 ## 2. Database
 
-### Option A: Docker (local)
+### Neon (what the app uses)
 
-`docker-compose.yml` starts Postgres 17 on port 5433 with the credentials in `.env.example`.
+1. Create a project at neon.tech and copy its **pooled** connection string (the host contains `-pooler`).
+2. Put it in `DATABASE_URL` in `.env.local`, ending in `?sslmode=verify-full`.
+
+Migrations need the direct address, so `drizzle.config.ts` removes `-pooler` for you. On the free plan the database sleeps after about 5 minutes without use, so the first page after a break is slower.
+
+### Local Postgres (for tests)
 
 ```bash
 docker compose up -d db
+docker compose exec db createdb -U kharcha kharcha_test
+DATABASE_URL=postgres://kharcha:kharcha@localhost:5433/kharcha_test pnpm db:migrate
 ```
 
-The default `DATABASE_URL` in `.env.example` already points at it:
-
-```
-DATABASE_URL=postgres://kharcha:kharcha@localhost:5433/kharcha
-```
-
-### Option B: Neon
-
-1. Create a project at neon.tech and copy the connection string (use the pooled or direct URL with `sslmode=require`).
-2. Put it in `DATABASE_URL` in `.env.local`.
+`pnpm test` always uses `kharcha_test`, whatever `DATABASE_URL` says, so it can't touch real data. Run the last line again after adding a migration. To run the app without Neon, use the address in `.env.example`.
 
 ### Apply migrations
 
@@ -73,6 +71,7 @@ The reset also clears any lock and signs that account out on every device. Other
 | `DATABASE_URL` | Postgres connection string |
 | `AUTH_SECRET` | Auth.js session secret |
 | `CRON_SECRET` | Bearer secret that lets the daily recurring-expenses job run (see section 12) |
+| `RECURRING_ENABLED` | `true` turns on repeating expenses and their daily job. Anything else, or leaving it out, keeps them off |
 
 `AUTH_URL` is not needed for local development. On Vercel, set `AUTH_URL` to your production origin if sign-in redirects to the wrong host.
 
@@ -84,7 +83,7 @@ The reset also clears any lock and signs that account out on every device. Other
 | `pnpm build` | Production build |
 | `pnpm start` | Serve the production build |
 | `pnpm lint` | ESLint |
-| `pnpm test` | Unit tests (node:test) and database tests against `DATABASE_URL`. Local database only, never production |
+| `pnpm test` | Unit tests (node:test) and database tests, always on the local `kharcha_test` database |
 | `pnpm db:generate` | Generate a migration from `db/schema.ts` |
 | `pnpm db:migrate` | Apply migrations to `DATABASE_URL` |
 | `pnpm reset-password <phone>` | Set a new random password for an account and print it once |
@@ -144,6 +143,8 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 
 ## 12. Repeating expenses
 
+**Off by default.** Set `RECURRING_ENABLED=true` and restart (on Vercel, redeploy) to turn them on. While off, the screens and the Repeat field are hidden, the server refuses changes, and the daily job does nothing. Existing rules are kept, and dates missed while off are added when the job next runs.
+
 - On the add-expense screen, choose **Repeat** (weekly, monthly or yearly), and optionally an **End date**. Personal and group expenses both work.
 - A repeating expense is a rule. Each due date becomes an ordinary expense with its own date, so balances and monthly totals need no special handling. Entries already created stay when a rule is edited, paused or deleted.
 - Monthly and yearly rules keep their original day where the month allows it. A rule from the 31st lands on the last day of shorter months, then returns to the 31st.
@@ -165,3 +166,11 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 - Add your UPI ID on Profile, by typing it or choosing a picture of your QR code. The picture is read on the phone and never uploaded; only the ID is stored.
 - When you owe someone who has added theirs, Settle shows a QR code with the amount, **Copy UPI ID** and **Open UPI app**. Everyone who shares a group with you can see your UPI ID.
 - The app can't see UPI payments, so record the payment yourself afterwards. Some UPI apps limit or refuse payments opened from a link; copying the ID is the most dependable way.
+
+## 15. Speed
+
+- **On a phone, use the finished build**, not `pnpm dev`: `pnpm build && pnpm start`.
+- Screens opened in the last 30 seconds come from the phone's memory. Saving anything clears it; someone else's change can take up to 30 seconds to appear.
+- Balances and totals are never cached on the server, so they can't be out of date there.
+- Most waiting is the distance to the database. `vercel.json` runs the app in Singapore (`sin1`), next to the Neon database. If you move one, move the other.
+- Run Lighthouse in an Incognito window: browser extensions such as password managers slow the page and lower the score.

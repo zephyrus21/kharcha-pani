@@ -4,6 +4,7 @@ import { setInviteAction } from "@/app/actions/groups";
 import { ActionForm } from "@/components/action-form";
 import { Avatar } from "@/components/avatar";
 import { CopyButton } from "@/components/copy-button";
+import { recurringEnabled } from "@/lib/flags";
 import { getGroup } from "@/lib/groups";
 import { requestOrigin } from "@/lib/origin";
 import { inviteMessage, whatsappUrl } from "@/lib/invite";
@@ -81,9 +82,11 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
         )}
       </section>
 
-      <Link href={`/recurring?group=${id}`} className={secondaryClass}>
-        Repeating expenses
-      </Link>
+      {recurringEnabled() && (
+        <Link href={`/recurring?group=${id}`} className={secondaryClass}>
+          Repeating expenses
+        </Link>
+      )}
 
       <section aria-labelledby="members-heading" className="flex flex-col gap-2">
         <h2 id="members-heading" className="px-1 text-sm font-semibold">

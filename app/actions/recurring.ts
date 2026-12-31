@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { todayIST } from "@/lib/dates";
 import { parseExpenseInput, parseGroupExpenseInput } from "@/lib/expense-input";
+import { recurringEnabled } from "@/lib/flags";
 import { parseSchedule } from "@/lib/recurring-input";
 import { deleteRecurring, getRecurring, setRecurringPaused, updateRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
@@ -14,6 +15,7 @@ export async function saveRecurring(
   _prev: { error?: string },
   form: FormData,
 ): Promise<{ error?: string }> {
+  if (!recurringEnabled()) return { error: "Repeating expenses are turned off." };
   const user = await requireUser();
   const stored = await getRecurring(user.id, id);
   if (!stored) return { error: "Repeating expense not found." };
@@ -32,6 +34,7 @@ export async function saveRecurring(
 }
 
 export async function setRecurringPausedAction(id: string, paused: boolean): Promise<void> {
+  if (!recurringEnabled()) notFound();
   const user = await requireUser();
   const stored = await getRecurring(user.id, id);
   if (typeof paused === "boolean") await setRecurringPaused(user.id, id, paused, todayIST());
@@ -42,6 +45,7 @@ export async function setRecurringPausedAction(id: string, paused: boolean): Pro
 }
 
 export async function removeRecurring(id: string): Promise<void> {
+  if (!recurringEnabled()) notFound();
   const user = await requireUser();
   const stored = await getRecurring(user.id, id);
   await deleteRecurring(user.id, id);

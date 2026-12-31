@@ -9,7 +9,7 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "test": "node --test --env-file-if-exists=.env.local \"tests/**/*.test.ts\"",
+    "test": "node --import ./tests/setup.ts --test --env-file-if-exists=.env.local \"tests/**/*.test.ts\"",
     "reset-password": "node --env-file-if-exists=.env.local scripts/reset-password.ts"
   },
   "dependencies": {

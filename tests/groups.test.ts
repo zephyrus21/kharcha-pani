@@ -8,6 +8,7 @@ import {
   getGroup,
   getInvite,
   joinGroup,
+  listGroupOptions,
   listGroups,
   setInvite,
 } from "../lib/groups.ts";
@@ -119,4 +120,19 @@ test("newInviteToken values are stored unchanged through regenerate", async () =
   const token = await tokenOf(creator, id);
   assert.notEqual(token, newInviteToken());
   assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+});
+
+test("listGroupOptions gives only my groups, newest first, with everyone in them", async () => {
+  const [me, friend] = [crypto.randomUUID(), crypto.randomUUID()];
+  await db.insert(users).values([me, friend].map((id) => ({ id, ...testAccount() })));
+  ids.push(me, friend);
+  const older = await createGroup(me, "Older");
+  const newer = await createGroup(friend, "Newer");
+  await joinGroup(me, await tokenOf(friend, newer));
+  await createGroup(friend, "Not mine");
+  const options = await listGroupOptions(me);
+  assert.deepEqual(options.map((g) => [g.id, g.members.map((m) => m.id)]), [
+    [newer, [friend, me]],
+    [older, [me]],
+  ]);
 });

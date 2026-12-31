@@ -11,9 +11,8 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
   const user = await requireUser();
   const { id } = await params;
 
-  const group = await getGroupExpense(user.id, id);
+  const [group, groups] = await Promise.all([getGroupExpense(user.id, id), listGroupOptions(user.id)]);
   if (group) {
-    const groups = await listGroupOptions(user.id);
     return (
       <ExpenseForm
         id={id}
