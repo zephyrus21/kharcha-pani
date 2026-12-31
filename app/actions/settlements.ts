@@ -18,6 +18,7 @@ export async function recordSettlement(
   if (!(await createSettlement(user.id, groupId, parsed.value)))
     return { error: "Choose people from this group." };
 
+  revalidatePath("/");
   revalidatePath("/groups");
   revalidatePath(`/groups/${groupId}`);
   redirect(`/groups/${groupId}`);
@@ -26,6 +27,7 @@ export async function recordSettlement(
 export async function removeSettlement(id: string): Promise<void> {
   const user = await requireUser();
   const groupId = await deleteSettlement(user.id, id);
+  revalidatePath("/");
   revalidatePath("/groups");
   if (!groupId) redirect("/groups");
 

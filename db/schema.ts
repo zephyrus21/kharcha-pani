@@ -28,6 +28,8 @@ export const users = pgTable("user", {
   image: text("image"),
   // Shown to people who share a group, so they can pay this person.
   upiId: text("upi_id"),
+  // What the person wants to spend in a month. Null means they have not set one.
+  monthlyBudgetPaise: bigint("monthly_budget_paise", { mode: "number" }),
 });
 
 export const groups = pgTable("group", {

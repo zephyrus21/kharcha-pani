@@ -112,17 +112,7 @@ export async function getMonth(userId: string, month: string) {
     )
     .orderBy(desc(expenses.spentOn), desc(expenses.createdAt));
 
-  const totals = new Map<string, number>();
-  let totalPaise = 0;
-  for (const row of rows) {
-    totalPaise += row.sharePaise;
-    totals.set(row.category, (totals.get(row.category) ?? 0) + row.sharePaise);
-  }
-  const byCategory = [...totals]
-    .map(([category, paise]) => ({ category, paise }))
-    .sort((a, b) => b.paise - a.paise || a.category.localeCompare(b.category));
-
-  return { totalPaise, byCategory, items: rows };
+  return { totalPaise: rows.reduce((sum, row) => sum + row.sharePaise, 0), items: rows };
 }
 
 // True only when every listed user is a member of the group. Empty lists and duplicates are fine.

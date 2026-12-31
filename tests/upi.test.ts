@@ -4,7 +4,7 @@ import { randomInt } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { groups, users } from "../db/schema.ts";
-import { createAccount, getOwnContact, setOwnUpiId } from "../lib/accounts.ts";
+import { createAccount, getOwnDetails, setOwnUpiId } from "../lib/accounts.ts";
 import { createGroup, getGroup, joinGroup } from "../lib/groups.ts";
 import { parseUpiId, upiIdFromQr, upiLink } from "../lib/upi.ts";
 
@@ -56,12 +56,12 @@ test("upiLink fills in the amount and escapes names", () => {
 test("UPI ID can be saved, changed and removed; a bad one changes nothing", async () => {
   const [me, other] = [await person("Asha"), await person("Zed")];
   assert.equal(await setOwnUpiId(me, "Asha@ybl"), true);
-  assert.equal((await getOwnContact(me)).upiId, "asha@ybl");
+  assert.equal((await getOwnDetails(me)).upiId, "asha@ybl");
   assert.equal(await setOwnUpiId(me, "nonsense"), false);
-  assert.equal((await getOwnContact(me)).upiId, "asha@ybl");
-  assert.equal((await getOwnContact(other)).upiId, null);
+  assert.equal((await getOwnDetails(me)).upiId, "asha@ybl");
+  assert.equal((await getOwnDetails(other)).upiId, null);
   assert.equal(await setOwnUpiId(me, "  "), true);
-  assert.equal((await getOwnContact(me)).upiId, null);
+  assert.equal((await getOwnDetails(me)).upiId, null);
 });
 
 test("only members of a shared group see a UPI ID", async () => {

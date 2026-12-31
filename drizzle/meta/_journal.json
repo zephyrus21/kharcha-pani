@@ -64,6 +64,13 @@
       "when": 1798705709589,
       "tag": "0008_add_upi_id",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798742361828,
+      "tag": "0009_add_monthly_budget",
+      "breakpoints": true
     }
   ]
 }

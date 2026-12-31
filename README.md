@@ -158,7 +158,7 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 
 ## 13. The look and dark mode
 
-- The look is clear glass over water. On Home the month is a glass that fills as you spend; the dashed line is last month's total.
+- The look is clear glass over water. On Home the month is a glass that fills as you spend; the dashed line is your monthly budget (set it on Profile), or last month's total without one.
 - Choose **Appearance** on Profile: Auto follows your phone, Light and Dark override it. The choice is stored in a `theme` cookie on this device.
 - The build downloads the Anek Latin font from Google Fonts once. After that the app serves the font itself, so the phone does not contact Google.
 
@@ -174,7 +174,14 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 - Filter by time, by personal or one group, and by category. The filters are in the address, so Back and a refresh keep them.
 - A period that is still running is compared with the same days of the one before it. The weekday chart leaves out rent and bills, and needs at least 14 days.
 
-## 16. Speed
+## 16. Home
+
+- **Add again:** personal expenses you added at least twice in 60 days. One tap adds the same one for today, and **Undo** takes it back.
+- **Between you and friends:** what you owe and are owed in every group, with Settle and a WhatsApp reminder.
+- **A tip** appears from the 5th of the month when a category, other than rent and bills, is at least 20% and ₹200 above the same days last month.
+- **Latest** shows the last five expenses and payments that involve you. **See all** opens the full list, month by month.
+
+## 17. Speed
 
 - **On a phone, use the finished build**, not `pnpm dev`: `pnpm build && pnpm start`.
 - Screens opened in the last 30 seconds come from the phone's memory. Saving anything clears it; someone else's change can take up to 30 seconds to appear.

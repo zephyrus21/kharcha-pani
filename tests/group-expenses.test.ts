@@ -312,7 +312,6 @@ test("getMonth counts only my share of a group expense, including when someone e
 
   const month = await getMonth(a, "2026-10");
   assert.equal(month.totalPaise, 1000);
-  assert.deepEqual(month.byCategory, [{ category: "food", paise: 1000 }]);
   const item = month.items.find((row) => row.description === "Cab");
   assert.equal(item?.sharePaise, 1000);
   assert.equal(item?.groupName, "Monthly");

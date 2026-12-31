@@ -2,10 +2,12 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { signOut } from "@/auth";
 import { Avatar } from "@/components/avatar";
+import { BudgetForm } from "@/components/budget-form";
 import { ThemePicker } from "@/components/theme-picker";
 import { UpiForm } from "@/components/upi-form";
 import { recurringEnabled } from "@/lib/flags";
-import { getOwnContact } from "@/lib/accounts";
+import { getOwnDetails } from "@/lib/accounts";
+import { paiseToRupeeString } from "@/lib/money";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { requireUser } from "@/lib/session";
 
@@ -17,7 +19,7 @@ async function logout() {
 export default async function ProfilePage() {
   const user = await requireUser();
   // Only the signed-in user's own number, and only here.
-  const { phone, upiId } = await getOwnContact(user.id);
+  const { phone, upiId, monthlyBudgetPaise } = await getOwnDetails(user.id);
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   return (
     <main className="page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
@@ -29,6 +31,7 @@ export default async function ProfilePage() {
           <p className="truncate text-sm text-muted">{phone.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2")}</p>
         </div>
       </div>
+      <BudgetForm saved={monthlyBudgetPaise === null ? "" : paiseToRupeeString(monthlyBudgetPaise).replace(/\.00$/, "")} />
       <UpiForm saved={upiId} />
       <ThemePicker initial={theme} />
       {recurringEnabled() && (

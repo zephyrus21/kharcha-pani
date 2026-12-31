@@ -4,6 +4,7 @@ import { db } from "../db/index.ts";
 import { users } from "../db/schema.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
 import { parsePhone } from "./phone.ts";
+import { parseRupees } from "./money.ts";
 import { parseUpiId } from "./upi.ts";
 
 const MAX_NAME = 60;
@@ -146,14 +147,16 @@ export async function liveToken<T extends Token>(token: T, signedInId?: string, 
   return fresh && token.version === user.version ? token : null;
 }
 
-// The signed-in user's own phone number and UPI ID, for Profile.
-export async function getOwnContact(userId: string): Promise<{ phone: string; upiId: string | null }> {
+// The signed-in user's own phone number, UPI ID and monthly budget. Nobody else ever sees the budget.
+export async function getOwnDetails(
+  userId: string,
+): Promise<{ phone: string; upiId: string | null; monthlyBudgetPaise: number | null }> {
   const [row] = await db
-    .select({ phone: users.phone, upiId: users.upiId })
+    .select({ phone: users.phone, upiId: users.upiId, monthlyBudgetPaise: users.monthlyBudgetPaise })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  return row ?? { phone: "", upiId: null };
+  return row ?? { phone: "", upiId: null, monthlyBudgetPaise: null };
 }
 
 // An empty value removes the ID. Returns false, changing nothing, for one that isn't valid.
@@ -161,5 +164,13 @@ export async function setOwnUpiId(userId: string, value: string): Promise<boolea
   const upiId = value.trim() === "" ? null : parseUpiId(value);
   if (upiId === null && value.trim() !== "") return false;
   await db.update(users).set({ upiId }).where(eq(users.id, userId));
+  return true;
+}
+
+// An empty value removes the budget. Returns false, changing nothing, for one that isn't a valid amount.
+export async function setMonthlyBudget(userId: string, value: string): Promise<boolean> {
+  const monthlyBudgetPaise = value.trim() === "" ? null : parseRupees(value);
+  if (monthlyBudgetPaise === null && value.trim() !== "") return false;
+  await db.update(users).set({ monthlyBudgetPaise }).where(eq(users.id, userId));
   return true;
 }

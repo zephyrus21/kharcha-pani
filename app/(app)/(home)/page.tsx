@@ -1,115 +1,207 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { AddAgain } from "@/components/add-again";
+import { Avatar } from "@/components/avatar";
 import { ExpenseRow } from "@/components/expense-row";
 import { MonthSpend } from "@/components/month-spend";
-import { dayLabel, parseMonth, shiftMonth } from "@/lib/dates";
+import { getOwnDetails } from "@/lib/accounts";
 import { categoryById } from "@/lib/categories";
-import { getMonth } from "@/lib/expenses";
+import { monthName, monthRange, shiftMonth, shortDate, todayIST } from "@/lib/dates";
+import { daysBefore, getFrequent, getLatest, getMyDebts, pickTip } from "@/lib/home";
+import { getSpending, parsePeriod, summarise } from "@/lib/insights";
+import { reminderMessage, whatsappUrl } from "@/lib/invite";
 import { formatPaise } from "@/lib/money";
+import { requestOrigin } from "@/lib/origin";
 import { requireUser } from "@/lib/session";
 
-function monthName(month: string, withYear: boolean) {
-  return new Intl.DateTimeFormat("en-IN", {
-    month: "long",
-    ...(withYear ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  }).format(new Date(`${month}-01T00:00:00Z`));
-}
+const MAX_PEOPLE = 4;
 
-export default async function HomePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ month?: string | string[] }>;
-}) {
+// Home is about now: how the month is going, who to settle with, and adding things fast. Insights looks back.
+export default async function HomePage() {
   const user = await requireUser();
-  const { month: rawMonth } = await searchParams;
-  const month = parseMonth(rawMonth);
-  const [{ totalPaise, byCategory, items }, lastMonth] = await Promise.all([
-    getMonth(user.id, month),
-    getMonth(user.id, shiftMonth(month, -1)),
+  const today = todayIST();
+  const month = today.slice(0, 7);
+  const lastMonth = shiftMonth(month, -1);
+  // All of last month and this one, so later dates this month count too.
+  const [rows, { monthlyBudgetPaise }, frequent, debts, latest, origin] = await Promise.all([
+    getSpending(user.id, `${lastMonth}-01`, daysBefore(monthRange(month).to, 1)),
+    getOwnDetails(user.id),
+    getFrequent(user.id, today),
+    getMyDebts(user.id),
+    getLatest(user.id),
+    requestOrigin(),
   ]);
 
-  // Items arrive sorted by date, newest first, so consecutive rows share a group.
-  const groups: { date: string; rows: typeof items }[] = [];
-  for (const item of items) {
-    const last = groups[groups.length - 1];
-    if (last && last.date === item.spentOn) last.rows.push(item);
-    else groups.push({ date: item.spentOn, rows: [item] });
-  }
+  const total = (list: { sharePaise: number }[]) => list.reduce((sum, row) => sum + row.sharePaise, 0);
+  const totalPaise = total(rows.filter((row) => row.spentOn.startsWith(month)));
+  const daysLeft = (Date.parse(monthRange(month).to) - Date.parse(today)) / 86_400_000;
+  const tip = pickTip(summarise(rows, parsePeriod({}, today), "", "").byCategory, today);
+  const debtTotal = (iOwe: boolean) => debts.filter((d) => d.iOwe === iOwe).reduce((sum, d) => sum + d.paise, 0);
 
-  const prev = shiftMonth(month, -1);
-  const next = shiftMonth(month, 1);
+  const when = (date: string) =>
+    date === today ? "Today" : date === daysBefore(today, 1) ? "Yesterday" : shortDate(date);
 
   return (
     <main
-      className="page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30"
+      className="page flex flex-1 flex-col gap-5 px-5 pt-[46px] pb-30"
       style={{ "--from": "-24%" } as CSSProperties}
     >
-      <nav aria-label="Month" className="flex items-center justify-between">
-        <Link
-          href={`/?month=${prev}`}
-          aria-label="Previous month"
-          className="press flex min-h-11 min-w-11 items-center justify-center rounded-full text-2xl text-ink"
-        >
-          ‹
-        </Link>
-        <span className="text-[17px] font-semibold" aria-current="date">
-          {monthName(month, true)}
-        </span>
-        <Link
-          href={`/?month=${next}`}
-          aria-label="Next month"
-          className="press flex min-h-11 min-w-11 items-center justify-center rounded-full text-2xl text-ink"
-        >
-          ›
-        </Link>
-      </nav>
+      <h1 className="sr-only">Home</h1>
+      <p className="day text-muted -mb-2">
+        {new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(today))}
+      </p>
 
       <MonthSpend
-        key={month}
         monthName={monthName(month, false)}
         totalPaise={totalPaise}
-        lastMonthPaise={lastMonth.totalPaise}
-        byCategory={byCategory}
+        lastMonthPaise={total(rows.filter((row) => row.spentOn.startsWith(lastMonth)))}
+        budgetPaise={monthlyBudgetPaise}
+        daysLeft={daysLeft}
       />
 
-      {items.length === 0 ? (
-        <div className="glass flex flex-col items-start gap-4 rounded-[34px] p-6">
-          <p className="text-base text-muted">No expenses this month.</p>
-          <Link href="/expenses/new" className="btn">
-            Add expense
+      {frequent.length > 0 && <AddAgain items={frequent} />}
+
+      {debts.length > 0 && (
+        <section aria-labelledby="people-heading" className="flex flex-col gap-2.5">
+          <h2 id="people-heading" className="day">
+            Between you and friends
+          </h2>
+          <div className="grid grid-cols-2 gap-2.5">
+            {[true, false].map((iOwe) => (
+              <p key={String(iOwe)} className="glass rounded-[24px] px-[18px] py-3">
+                <span className="note">{iOwe ? "You owe" : "You are owed"}</span>
+                <b
+                  style={{ fontSize: `min(24px, ${52 / formatPaise(debtTotal(iOwe)).length}vw)` }}
+                  className={`leading-tight tabular-nums ${debtTotal(iOwe) === 0 ? "" : iOwe ? "text-owe" : "text-owed"}`}
+                >
+                  {formatPaise(debtTotal(iOwe))}
+                </b>
+              </p>
+            ))}
+          </div>
+          <ul className="glass pane flex flex-col">
+            {debts.slice(0, MAX_PEOPLE).map((debt) => (
+              <li key={`${debt.groupId} ${debt.from} ${debt.to}`} className="debt">
+                <Avatar name={debt.name} image={null} size="sm" />
+                <p className="min-w-0 flex-1">
+                  <span className="block truncate">{debt.name}</span>
+                  <span className="note truncate">
+                    {debt.iOwe ? "You owe" : "Owes you"}, {debt.groupName}
+                  </span>
+                </p>
+                <b className={debt.iOwe ? "text-owe" : "text-owed"}>{formatPaise(debt.paise)}</b>
+                {debt.iOwe ? (
+                  <Link
+                    href={`/groups/${debt.groupId}/settle?from=${debt.from}&to=${debt.to}`}
+                    scroll={false}
+                    aria-label={`Settle with ${debt.name}`}
+                    className="btn btn-small shrink-0 px-4!"
+                  >
+                    Settle
+                  </Link>
+                ) : (
+                  <a
+                    href={whatsappUrl(
+                      reminderMessage({
+                        name: debt.name,
+                        paise: debt.paise,
+                        groupName: debt.groupName,
+                        url: `${origin}/groups/${debt.groupId}`,
+                      }),
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Remind ${debt.name} on WhatsApp`}
+                    className="btn btn-small btn-quiet shrink-0 px-4!"
+                  >
+                    Remind
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+          {debts.length > MAX_PEOPLE && (
+            <Link href="/groups" className="flex min-h-11 items-center self-end px-1 font-semibold">
+              {debts.length - MAX_PEOPLE} more in Groups
+            </Link>
+          )}
+        </section>
+      )}
+
+      {tip && (
+        <Link
+          href={`/insights?category=${tip.category}`}
+          className="glass press flex items-center gap-3 rounded-[26px] px-4 py-3"
+        >
+          <span aria-hidden="true" className="icon">
+            {categoryById(tip.category).emoji}
+          </span>
+          <span className="min-w-0 flex-1 text-[15.5px] leading-snug">
+            <b>
+              {categoryById(tip.category).label} is up {tip.percent.toLocaleString("en-IN")}%
+            </b>{" "}
+            on the same days last month, {formatPaise(tip.risePaise)} more.
+          </span>
+          <span className="font-semibold">Look</span>
+        </Link>
+      )}
+
+      <section aria-labelledby="latest-heading" className="flex flex-col gap-1">
+        <div className="flex min-h-11 items-center justify-between">
+          <h2 id="latest-heading" className="day">
+            Latest
+          </h2>
+          <Link href="/expenses" className="flex min-h-11 items-center px-1 font-semibold">
+            See all
           </Link>
         </div>
-      ) : (
-        groups.map((group) => (
-          <section key={group.date} className="flex flex-col gap-3">
-            <h2 className="day">{dayLabel(group.date)}</h2>
-            <div className="glass pane flex flex-col">
-              {group.rows.map((item) => {
-                const c = categoryById(item.category);
+        {latest.length === 0 ? (
+          <div className="glass flex flex-col items-start gap-4 rounded-[34px] p-6">
+            <p className="text-base text-muted">No expenses yet.</p>
+            <Link href="/expenses/new" className="btn">
+              Add expense
+            </Link>
+          </div>
+        ) : (
+          <div className="glass pane flex flex-col">
+            {latest.map((item) => {
+              if (item.kind === "payment") {
                 return (
-                  <ExpenseRow key={item.id} id={item.id} canOpen={item.canOpen} className="row pour">
+                  <div key={item.id} className="row">
                     <span aria-hidden="true" className="icon">
-                      {c.emoji}
+                      ₹
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate">{item.description || c.label}</span>
-                      {item.groupId ? (
-                        <small className="truncate">
-                          {c.label}, {item.groupName}
-                        </small>
-                      ) : (
-                        item.description && <small className="truncate">{c.label}</small>
-                      )}
+                      <span className="block truncate">{item.fromMe ? `You paid ${item.receiver}` : `${item.sender} paid you`}</span>
+                      <small className="truncate">
+                        {when(item.date)}, {item.groupName}
+                      </small>
                     </span>
-                    <b>{formatPaise(item.sharePaise)}</b>
-                  </ExpenseRow>
+                    <b>{formatPaise(item.paise)}</b>
+                  </div>
                 );
-              })}
-            </div>
-          </section>
-        ))
-      )}
+              }
+              const c = categoryById(item.category);
+              return (
+                <ExpenseRow key={item.id} id={item.id} canOpen={item.canOpen} className="row pour">
+                  <span aria-hidden="true" className="icon">
+                    {c.emoji}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{item.description || c.label}</span>
+                    <small className="truncate">
+                      {when(item.date)}, {item.forOthers && "paid for others, "}
+                      {item.addedBy && `${item.addedBy} in `}
+                      {item.groupName ?? c.label}
+                    </small>
+                  </span>
+                  <b>{formatPaise(item.paise)}</b>
+                </ExpenseRow>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </main>
   );
 }

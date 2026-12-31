@@ -96,10 +96,6 @@ test("getMonth sums only my splits inside the month", async () => {
 
   const month = await getMonth(userA, "2026-12");
   assert.equal(month.totalPaise, 600);
-  assert.deepEqual(month.byCategory, [
-    { category: "transport", paise: 400 },
-    { category: "food", paise: 200 },
-  ]);
   assert.deepEqual(
     month.items.map((item) => [item.spentOn, item.sharePaise]),
     [

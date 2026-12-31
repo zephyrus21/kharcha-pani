@@ -72,6 +72,7 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
       today={todayIST()}
       currentUserId={user.id}
       groups={[]}
+      backHref={`/expenses?month=${row.spentOn.slice(0, 7)}`}
       initial={{
         amount: paiseToRupeeString(row.amountPaise),
         category: row.category,

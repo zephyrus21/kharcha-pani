@@ -4,7 +4,7 @@ import { BarChart } from "@/components/bar-chart";
 import { ExpenseRow } from "@/components/expense-row";
 import { InsightsFilters } from "@/components/insights-filters";
 import { categoryById } from "@/lib/categories";
-import { fullDate, todayIST } from "@/lib/dates";
+import { fullDate, shortDate, todayIST } from "@/lib/dates";
 import { listGroupOptions } from "@/lib/groups";
 import { getSpending, parseCategory, parsePeriod, summarise, type Bar, type Unit } from "@/lib/insights";
 import { insightsHref } from "@/lib/insights-href";
@@ -21,7 +21,6 @@ const TITLES: Record<Unit, string> = {
 function format(date: string, options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat("en-IN", { ...options, timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 }
-const shortDate = (date: string) => format(date, { day: "numeric", month: "short" });
 
 function barLabel(bar: Bar, unit: Unit) {
   if (unit === "day") return shortDate(bar.from);

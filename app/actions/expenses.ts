@@ -10,6 +10,7 @@ import {
   deleteGroupExpense,
   deletePersonalExpense,
   getGroupExpense,
+  getPersonalExpense,
   updateGroupExpense,
   updatePersonalExpense,
 } from "@/lib/expenses";
@@ -75,7 +76,24 @@ export async function saveExpense(
   }
 
   revalidatePath("/");
-  redirect("/");
+  redirect(id === null ? "/" : `/expenses?month=${parsed.value.spentOn.slice(0, 7)}`);
+}
+
+// Copies one of the user's own personal expenses to today. Returns the new ID, or null if it is gone.
+export async function addAgain(id: string): Promise<string | null> {
+  const user = await requireUser();
+  const source = await getPersonalExpense(user.id, id);
+  if (!source) return null;
+  const { amountPaise, category, description } = source;
+  const added = await createPersonalExpense(user.id, { amountPaise, category, description, spentOn: todayIST() });
+  revalidatePath("/");
+  return added;
+}
+
+export async function undoAddAgain(id: string): Promise<void> {
+  const user = await requireUser();
+  await deletePersonalExpense(user.id, id);
+  revalidatePath("/");
 }
 
 export async function removeExpense(id: string): Promise<void> {
@@ -89,7 +107,8 @@ export async function removeExpense(id: string): Promise<void> {
     redirect(`/groups/${stored.groupId}`);
   }
 
+  const personal = await getPersonalExpense(user.id, id);
   await deletePersonalExpense(user.id, id);
   revalidatePath("/");
-  redirect("/");
+  redirect(personal ? `/expenses?month=${personal.spentOn.slice(0, 7)}` : "/expenses");
 }
