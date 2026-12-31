@@ -5,11 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type CSSProperties } from "react";
 import { closeSheet, useSheetOpen } from "@/components/sheet";
 
+// The add button sits between the second and third tab, so places count it too.
 const TABS = [
-  { href: "/", label: "Home" },
-  { href: "/groups", label: "Groups" },
-  { href: "/insights", label: "Insights" },
-  { href: "/profile", label: "Profile" },
+  { href: "/", label: "Home", place: 0, icon: "M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20.5V14h5v6.5" },
+  { href: "/groups", label: "Groups", place: 1, icon: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.3a6.5 6.5 0 0 1 3.5 5.7" },
+  { href: "/insights", label: "Insights", place: 3, icon: "M5 20v-7M12 20V4M19 20V9" },
+  { href: "/profile", label: "Profile", place: 4, icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5a7.5 7.5 0 0 1 15 0" },
 ];
 
 export function BottomNav() {
@@ -30,24 +31,32 @@ export function BottomNav() {
   const addHref = groupId ? `/expenses/new?group=${groupId}` : "/expenses/new";
 
   // Repeating expenses are reached from Profile.
-  const at = pathname === "/" ? 0 : pathname.startsWith("/groups") ? 1 : pathname === "/insights" ? 2 : /^\/(profile|recurring)/.test(pathname) ? 3 : -1;
+  const at = pathname === "/" ? 0 : pathname.startsWith("/groups") ? 1 : pathname === "/insights" ? 3 : /^\/(profile|recurring)/.test(pathname) ? 4 : -1;
+
+  const tab = ({ href, label, place, icon }: (typeof TABS)[number]) => (
+    <Link
+      key={href}
+      href={href}
+      aria-current={at === place ? "page" : undefined}
+      className="min-h-14 flex-col gap-0.5 text-xs"
+    >
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={icon} />
+      </svg>
+      {label}
+    </Link>
+  );
 
   return (
     <nav
       aria-label="Main"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]"
     >
-      <div className="glass pointer-events-auto mx-auto flex max-w-[25.5rem] items-center rounded-full pr-[7px]">
-        <div
-          className={`segments flex-1 ${at === -1 ? "before:opacity-0" : ""}`}
-          style={{ "--n": TABS.length, "--at": Math.max(at, 0), "--pad": "7px" } as CSSProperties}
-        >
-          {TABS.map((tab, i) => (
-            <Link key={tab.href} href={tab.href} aria-current={at === i ? "page" : undefined} className="min-h-14 text-[15px] max-[350px]:text-[13px]">
-              {tab.label}
-            </Link>
-          ))}
-        </div>
+      <div
+        className={`glass segments pointer-events-auto mx-auto max-w-[25.5rem] ${at === -1 ? "before:opacity-0" : ""}`}
+        style={{ "--n": 5, "--at": Math.max(at, 0), "--pad": "7px" } as CSSProperties}
+      >
+        {TABS.slice(0, 2).map(tab)}
         <Link
           href={addHref}
           scroll={false}
@@ -58,13 +67,14 @@ export function BottomNav() {
             e.preventDefault();
             closeSheet(router.back);
           }}
-          className="press flex size-14 shrink-0 items-center justify-center rounded-full bg-act text-on-act transition-[scale,rotate] duration-500 ease-(--spring)"
+          className="press size-14 justify-self-center bg-act text-on-act transition-[scale,rotate] duration-500 ease-(--spring)"
           style={{ rotate: open ? "135deg" : "0deg" }}
         >
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
         </Link>
+        {TABS.slice(2).map(tab)}
       </div>
     </nav>
   );

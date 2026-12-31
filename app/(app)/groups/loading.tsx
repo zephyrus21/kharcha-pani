@@ -1,1 +1,5 @@
-export { LoadingScreen as default } from "@/components/loading";
+import { LoadingScreen } from "@/components/loading";
+
+export default function Loading() {
+  return <LoadingScreen header={false} />;
+}

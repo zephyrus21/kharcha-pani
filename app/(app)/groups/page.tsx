@@ -39,7 +39,7 @@ export default async function GroupsPage({
 
   return (
     <main className="page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
-      <h1 className="title">Groups</h1>
+      <h1 className="sr-only">Groups</h1>
 
       {groups.length === 0 ? (
         <div className="glass flex flex-col items-start gap-4 rounded-[34px] p-6">

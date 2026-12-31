@@ -71,7 +71,7 @@ export default async function InsightsPage({
 
   return (
     <main className="group page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
-      <h1 className="title">Insights</h1>
+      <h1 className="sr-only">Insights</h1>
       <InsightsFilters filter={filter} groups={groups.map(({ id, name }) => ({ id, name }))} />
 
       <section aria-label="Total" className="glass rounded-[30px] p-5">
