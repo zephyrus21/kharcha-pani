@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "../db/index.ts";
 import { expenseSplits, expenses, groups, settlements, users } from "../db/schema.ts";
@@ -20,9 +20,9 @@ export function pickTip(byCategory: { category: string; paise: number; prevPaise
   return top ?? null;
 }
 
-// Personal expenses added at least twice in 60 days, each with its latest amount.
+// Personal expenses in these categories added at least twice in 60 days, each with its latest amount.
 // The six most frequent, in alphabetical order so that adding one never moves the buttons.
-export async function getFrequent(userId: string, today: string) {
+export async function getFrequent(userId: string, today: string, categories: string[]) {
   const rows = await db
     .select({
       id: expenses.id,
@@ -37,6 +37,7 @@ export async function getFrequent(userId: string, today: string) {
         isNull(expenses.groupId),
         isNull(expenses.recurringId),
         ne(expenses.description, ""),
+        inArray(expenses.category, categories),
         gte(expenses.spentOn, daysBefore(today, 60)),
       ),
     )

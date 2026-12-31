@@ -32,6 +32,9 @@ export default async function ProfilePage() {
         </div>
       </div>
       <BudgetForm saved={monthlyBudgetPaise === null ? "" : paiseToRupeeString(monthlyBudgetPaise).replace(/\.00$/, "")} />
+      <Link href="/categories" className="btn btn-quiet">
+        Categories and their budgets
+      </Link>
       <UpiForm saved={upiId} />
       <ThemePicker initial={theme} />
       {recurringEnabled() && (

@@ -18,6 +18,7 @@ import { recurringEnabled } from "@/lib/flags";
 import { parseSchedule } from "@/lib/recurring-input";
 import { createRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
+import { choosable } from "@/lib/user-categories";
 
 export async function saveExpense(
   id: string | null,
@@ -32,13 +33,16 @@ export async function saveExpense(
   const stored = id === null ? null : await getGroupExpense(user.id, id);
   const groupId = id === null ? submittedGroupId || null : (stored?.groupId ?? null);
 
+  const personal = id === null || stored ? null : await getPersonalExpense(user.id, id);
+  const categories = await choosable(user.id, stored?.category ?? personal?.category);
+
   // A new expense with Repeat set becomes a rule; the entry for today (or any missed date) is created right away.
   const repeat = form.get("repeat");
   if (id === null && typeof repeat === "string" && repeat.trim() !== "") {
     if (!recurringEnabled()) return { error: "Repeating expenses are turned off." };
     const schedule = parseSchedule(form);
     if (!schedule.ok) return { error: schedule.error };
-    const input = groupId ? parseGroupExpenseInput(form) : parseExpenseInput(form);
+    const input = groupId ? parseGroupExpenseInput(form, categories) : parseExpenseInput(form, categories);
     if (!input.ok) return { error: input.error };
 
     const created = await createRecurring(user.id, groupId, input.value, schedule.value, todayIST());
@@ -50,7 +54,7 @@ export async function saveExpense(
   }
 
   if (groupId) {
-    const parsed = parseGroupExpenseInput(form);
+    const parsed = parseGroupExpenseInput(form, categories);
     if (!parsed.ok) return { error: parsed.error };
 
     if (id === null) {
@@ -66,7 +70,7 @@ export async function saveExpense(
     redirect(`/groups/${groupId}`);
   }
 
-  const parsed = parseExpenseInput(form);
+  const parsed = parseExpenseInput(form, categories);
   if (!parsed.ok) return { error: parsed.error };
 
   if (id === null) {
@@ -83,7 +87,7 @@ export async function saveExpense(
 export async function addAgain(id: string): Promise<string | null> {
   const user = await requireUser();
   const source = await getPersonalExpense(user.id, id);
-  if (!source) return null;
+  if (!source || !(await choosable(user.id)).includes(source.category)) return null;
   const { amountPaise, category, description } = source;
   const added = await createPersonalExpense(user.id, { amountPaise, category, description, spentOn: todayIST() });
   revalidatePath("/");

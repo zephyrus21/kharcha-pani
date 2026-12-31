@@ -8,6 +8,7 @@ import { paiseToRupeeString } from "@/lib/money";
 import { recurringEnabled } from "@/lib/flags";
 import { getRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
+import { getCategories } from "@/lib/user-categories";
 import type { SplitType } from "@/lib/split";
 
 const secondaryClass =
@@ -33,6 +34,7 @@ export default async function EditRecurringPage({ params }: { params: Promise<{ 
       today={todayIST()}
       currentUserId={user.id}
       groups={groups}
+      categories={await getCategories(user.id)}
       initial={{
         amount: paiseToRupeeString(rule.amountPaise),
         category: rule.category,

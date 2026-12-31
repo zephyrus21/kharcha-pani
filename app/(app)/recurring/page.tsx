@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CATEGORIES } from "@/lib/categories";
+import { findCategory } from "@/lib/categories";
 import { fullDate, type Frequency } from "@/lib/dates";
 import { recurringEnabled } from "@/lib/flags";
 import { getGroup } from "@/lib/groups";
 import { formatPaise } from "@/lib/money";
 import { listRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
+import { getCategories } from "@/lib/user-categories";
 
 const FREQUENCY_LABEL: Record<Frequency, string> = { weekly: "Weekly", monthly: "Monthly", yearly: "Yearly" };
 
@@ -23,7 +24,7 @@ export default async function RecurringListPage({
   const { group } = await searchParams;
   // Anything that is not a group I am in shows everything.
   const current = typeof group === "string" ? await getGroup(user.id, group) : null;
-  const rules = await listRecurring(user.id, current?.id);
+  const [rules, categories] = await Promise.all([listRecurring(user.id, current?.id), getCategories(user.id)]);
 
   return (
     <main className="page flex flex-1 flex-col gap-6 px-5 pt-4 pb-28">
@@ -53,17 +54,17 @@ export default async function RecurringListPage({
       ) : (
         <ul className="glass pane flex flex-col">
           {rules.map((rule) => {
-            const category = CATEGORIES.find((c) => c.id === rule.category);
+            const category = findCategory(categories, rule.category);
             const ended = rule.endDate !== null && rule.nextDate > rule.endDate;
             const status = rule.paused ? "Paused" : ended ? "Ended" : `Next ${fullDate(rule.nextDate)}`;
             return (
               <li key={rule.id}>
                 <Link href={`/recurring/${rule.id}`} className="row">
                   <span aria-hidden="true" className="icon">
-                    {category?.emoji ?? "📦"}
+                    {category.emoji}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate">{rule.description || category?.label || "Expense"}</span>
+                    <span className="block truncate">{rule.description || category.label}</span>
                     <small className="truncate">{`${FREQUENCY_LABEL[rule.frequency as Frequency]} · ${status}`}</small>
                     {rule.groupName && <small className="truncate">{rule.groupName}</small>}
                   </span>

@@ -32,6 +32,30 @@ export const users = pgTable("user", {
   monthlyBudgetPaise: bigint("monthly_budget_paise", { mode: "number" }),
 });
 
+// A person's own categories. A built-in one (see lib/categories.ts) has a row only once it was changed or removed.
+// Expenses keep the category's ID, so a removed one stays here to name them.
+export const categories = pgTable(
+  "category",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    // A built-in ID such as "food", or a UUID.
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    emoji: text("emoji").notNull(),
+    // For each month. Null means no budget.
+    budgetPaise: bigint("budget_paise", { mode: "number" }),
+    removed: boolean("removed").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.id] }),
+    index("category_id_idx").on(t.id),
+    check("category_budget_positive", sql`${t.budgetPaise} > 0`),
+  ],
+);
+
 export const groups = pgTable("group", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),

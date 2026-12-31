@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic } from "react";
-import { CATEGORIES } from "@/lib/categories";
+import type { Category } from "@/lib/categories";
 import { isDate } from "@/lib/dates";
 import { insightsHref, type InsightsFilter } from "@/lib/insights-href";
 
@@ -16,7 +16,17 @@ const RANGES = [
 ] as const;
 
 // The filters live in the address, so Back and a refresh keep them.
-export function InsightsFilters({ filter, groups }: { filter: InsightsFilter; groups: { id: string; name: string }[] }) {
+export function InsightsFilters({
+  filter,
+  groups,
+  categories,
+  rentName,
+}: {
+  filter: InsightsFilter;
+  groups: { id: string; name: string }[];
+  categories: Category[];
+  rentName: string;
+}) {
   const router = useRouter();
   // Shows the new choice at once, while the numbers are on their way.
   const [shown, setShown] = useOptimistic(filter);
@@ -72,8 +82,8 @@ export function InsightsFilters({ filter, groups }: { filter: InsightsFilter; gr
         </select>
         <select aria-label="Category" value={shown.category} onChange={(e) => change({ category: e.target.value })} className="field min-w-0">
           <option value="">All categories</option>
-          <option value="-rent">Except rent</option>
-          {CATEGORIES.map((c) => (
+          <option value="-rent">Except {rentName.toLowerCase()}</option>
+          {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.emoji} {c.label}
             </option>

@@ -345,7 +345,7 @@ body {
     -webkit-backdrop-filter: blur(14px) saturate(1.5);
     backdrop-filter: blur(14px) saturate(1.5);
   }
-  body:has(.sheet-layer) {
+  body:has(:is(.sheet-layer, dialog[open])) {
     overflow: hidden;
   }
   body:has(.sheet-layer:not([data-closing])) .screen {
@@ -374,6 +374,16 @@ body {
     background: var(--color-sheet);
     animation: rise 0.65s var(--spring) backwards;
     transition: translate 0.28s ease-in;
+  }
+  /* A sheet that is a <dialog> covers the bar, so it needs no room for it. */
+  dialog.sheet {
+    width: calc(100% - 20px);
+    padding: 0;
+    color: inherit;
+  }
+  dialog.sheet::backdrop {
+    background: var(--color-dim);
+    animation: appear 0.35s backwards;
   }
   .sheet-layer[data-closing] .dim {
     opacity: 0;
@@ -490,6 +500,7 @@ body {
   *,
   *::before,
   *::after,
+  ::backdrop,
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {

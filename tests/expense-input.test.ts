@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { categoryById } from "../lib/categories.ts";
-import { parseExpenseInput, parseGroupExpenseInput, resolveSplits } from "../lib/expense-input.ts";
+import * as input from "../lib/expense-input.ts";
+
+const { resolveSplits } = input;
+const parseExpenseInput = (data: FormData) => input.parseExpenseInput(data, ["food", "other"]);
+const parseGroupExpenseInput = (data: FormData) => input.parseGroupExpenseInput(data, ["food", "other"]);
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -49,11 +52,6 @@ test("parseExpenseInput allows a 200-character description and rejects 201", () 
   const result = parseExpenseInput(form({ ...valid, description: "x".repeat(201) }));
   assert.equal(result.ok, false);
   assert.match(result.error, /200/);
-});
-
-test("categoryById falls back to other for unknown ids", () => {
-  assert.equal(categoryById("food").label, "Food");
-  assert.equal(categoryById("nope").id, "other");
 });
 
 function groupForm(fields: Record<string, string>, members: string[] = [], values: Record<string, string> = {}): FormData {

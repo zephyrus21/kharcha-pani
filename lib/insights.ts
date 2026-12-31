@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, lte, ne } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { expenseSplits, expenses, groups } from "../db/schema.ts";
-import { CATEGORIES } from "./categories.ts";
+import type { Category } from "./categories.ts";
 import { isDate, shiftMonth } from "./dates.ts";
 import { canOpen } from "./expenses.ts";
 
@@ -50,8 +50,8 @@ export function parsePeriod(params: { range?: unknown; from?: unknown; to?: unkn
 }
 
 // "" is every category and "-rent" is all but rent, which is usually big enough to hide the others.
-export function parseCategory(value: unknown): string {
-  return value === "-rent" || CATEGORIES.some((c) => c.id === value) ? String(value) : "";
+export function parseCategory(value: unknown, list: Category[]): string {
+  return value === "-rent" || list.some((c) => c.id === value && c.state !== "theirs") ? String(value) : "";
 }
 
 export type Spend = {
@@ -63,6 +63,8 @@ export type Spend = {
   spentOn: string;
   sharePaise: number;
   canOpen: boolean;
+  // The category before toOwnCategories.
+  original?: string;
 };
 
 // The user's own share of every expense between two dates, both included.

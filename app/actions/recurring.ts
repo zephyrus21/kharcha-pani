@@ -8,6 +8,7 @@ import { recurringEnabled } from "@/lib/flags";
 import { parseSchedule } from "@/lib/recurring-input";
 import { deleteRecurring, getRecurring, setRecurringPaused, updateRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
+import { choosable } from "@/lib/user-categories";
 
 // Edits a repeating rule. Group rules take the group form; personal rules take the personal one.
 export async function saveRecurring(
@@ -22,7 +23,8 @@ export async function saveRecurring(
 
   const schedule = parseSchedule(form);
   if (!schedule.ok) return { error: schedule.error };
-  const input = stored.groupId ? parseGroupExpenseInput(form) : parseExpenseInput(form);
+  const categories = await choosable(user.id, stored.category);
+  const input = stored.groupId ? parseGroupExpenseInput(form, categories) : parseExpenseInput(form, categories);
   if (!input.ok) return { error: input.error };
 
   const result = await updateRecurring(user.id, id, input.value, schedule.value, todayIST());

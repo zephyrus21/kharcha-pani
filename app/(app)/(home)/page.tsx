@@ -2,10 +2,11 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { AddAgain } from "@/components/add-again";
 import { Avatar } from "@/components/avatar";
+import { BudgetList } from "@/components/budget-list";
 import { ExpenseRow } from "@/components/expense-row";
 import { MonthSpend } from "@/components/month-spend";
 import { getOwnDetails } from "@/lib/accounts";
-import { categoryById } from "@/lib/categories";
+import { budgetUse, findCategory, toOwnCategories } from "@/lib/categories";
 import { monthName, monthRange, shiftMonth, shortDate, todayIST } from "@/lib/dates";
 import { daysBefore, getFrequent, getLatest, getMyDebts, pickTip } from "@/lib/home";
 import { getSpending, parsePeriod, summarise } from "@/lib/insights";
@@ -13,6 +14,7 @@ import { reminderMessage, whatsappUrl } from "@/lib/invite";
 import { formatPaise } from "@/lib/money";
 import { requestOrigin } from "@/lib/origin";
 import { requireUser } from "@/lib/session";
+import { getCategories } from "@/lib/user-categories";
 
 const MAX_PEOPLE = 4;
 
@@ -22,18 +24,25 @@ export default async function HomePage() {
   const today = todayIST();
   const month = today.slice(0, 7);
   const lastMonth = shiftMonth(month, -1);
+  const categoriesLoad = getCategories(user.id);
   // All of last month and this one, so later dates this month count too.
-  const [rows, { monthlyBudgetPaise }, frequent, debts, latest, origin] = await Promise.all([
+  const [spending, { monthlyBudgetPaise }, frequent, debts, latest, origin, categories] = await Promise.all([
     getSpending(user.id, `${lastMonth}-01`, daysBefore(monthRange(month).to, 1)),
     getOwnDetails(user.id),
-    getFrequent(user.id, today),
+    categoriesLoad.then((list) => getFrequent(user.id, today, list.filter((c) => c.state === "active").map((c) => c.id))),
     getMyDebts(user.id),
     getLatest(user.id),
     requestOrigin(),
+    categoriesLoad,
   ]);
+  const rows = toOwnCategories(categories, spending);
 
   const total = (list: { sharePaise: number }[]) => list.reduce((sum, row) => sum + row.sharePaise, 0);
-  const totalPaise = total(rows.filter((row) => row.spentOn.startsWith(month)));
+  const thisMonth = rows.filter((row) => row.spentOn.startsWith(month));
+  const totalPaise = total(thisMonth);
+  // Budgets that are at least 80% used, fullest first.
+  const watch = budgetUse(categories, thisMonth).filter((c) => c.paise * 10 >= c.budgetPaise * 8);
+  const again = frequent.map((item) => ({ ...item, emoji: findCategory(categories, item.category).emoji }));
   const daysLeft = (Date.parse(monthRange(month).to) - Date.parse(today)) / 86_400_000;
   const tip = pickTip(summarise(rows, parsePeriod({}, today), "", "").byCategory, today);
   const debtTotal = (iOwe: boolean) => debts.filter((d) => d.iOwe === iOwe).reduce((sum, d) => sum + d.paise, 0);
@@ -59,7 +68,21 @@ export default async function HomePage() {
         daysLeft={daysLeft}
       />
 
-      {frequent.length > 0 && <AddAgain items={frequent} />}
+      {watch.length > 0 && (
+        <section aria-labelledby="budgets-heading" className="flex flex-col gap-1">
+          <div className="flex min-h-11 items-center justify-between">
+            <h2 id="budgets-heading" className="day">
+              Budgets to watch
+            </h2>
+            <Link href="/categories" className="flex min-h-11 items-center px-1 font-semibold">
+              All
+            </Link>
+          </div>
+          <BudgetList items={watch} />
+        </section>
+      )}
+
+      {again.length > 0 && <AddAgain items={again} />}
 
       {debts.length > 0 && (
         <section aria-labelledby="people-heading" className="flex flex-col gap-2.5">
@@ -134,11 +157,11 @@ export default async function HomePage() {
           className="glass press flex items-center gap-3 rounded-[26px] px-4 py-3"
         >
           <span aria-hidden="true" className="icon">
-            {categoryById(tip.category).emoji}
+            {findCategory(categories, tip.category).emoji}
           </span>
           <span className="min-w-0 flex-1 text-[15.5px] leading-snug">
             <b>
-              {categoryById(tip.category).label} is up {tip.percent.toLocaleString("en-IN")}%
+              {findCategory(categories, tip.category).label} is up {tip.percent.toLocaleString("en-IN")}%
             </b>{" "}
             on the same days last month, {formatPaise(tip.risePaise)} more.
           </span>
@@ -181,7 +204,7 @@ export default async function HomePage() {
                   </div>
                 );
               }
-              const c = categoryById(item.category);
+              const c = findCategory(categories, item.category);
               return (
                 <ExpenseRow key={item.id} id={item.id} canOpen={item.canOpen} className="row pour">
                   <span aria-hidden="true" className="icon">

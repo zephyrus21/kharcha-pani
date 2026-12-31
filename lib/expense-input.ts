@@ -1,4 +1,3 @@
-import { CATEGORIES } from "./categories.ts";
 import { isDate } from "./dates.ts";
 import { parseRupees } from "./money.ts";
 import { computeSplits, isSplitType, type Split, type SplitType } from "./split.ts";
@@ -24,14 +23,16 @@ function field(form: FormData, name: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+// `categories` holds the IDs that may be submitted.
 export function parseExpenseInput(
   form: FormData,
+  categories: string[],
 ): { ok: true; value: ExpenseInput } | { ok: false; error: string } {
   const amountPaise = parseRupees(field(form, "amount"));
   if (amountPaise === null) return { ok: false, error: "Enter a valid amount, like 1250 or 99.50." };
 
   const category = field(form, "category");
-  if (!CATEGORIES.some((c) => c.id === category)) return { ok: false, error: "Choose a category." };
+  if (!categories.includes(category)) return { ok: false, error: "Choose a category." };
 
   const description = field(form, "description");
   if (description === "") return { ok: false, error: "Add a note, like Dinner at Dominos." };
@@ -77,8 +78,9 @@ export function resolveSplits(
 
 export function parseGroupExpenseInput(
   form: FormData,
+  categories: string[],
 ): { ok: true; value: GroupExpenseInput } | { ok: false; error: string } {
-  const base = parseExpenseInput(form);
+  const base = parseExpenseInput(form, categories);
   if (!base.ok) return base;
 
   const paidBy = field(form, "paidBy");

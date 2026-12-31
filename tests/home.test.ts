@@ -85,7 +85,8 @@ test("getFrequent finds repeated personal expenses with the latest amount", asyn
   await add(me, "Old", 100, "2026-09-01");
   await add(me, "Old", 100, "2026-09-02");
   await add(other, "Cake", 50000, "2026-12-09");
-  const found = await getFrequent(me, "2026-12-22");
+  const found = await getFrequent(me, "2026-12-22", ["food"]);
+  assert.deepEqual(await getFrequent(me, "2026-12-22", ["fun"]), []);
   assert.deepEqual(found.map((f) => [f.description, f.amountPaise, f.times]), [["chai", 2000, 3], ["Lunch", 18000, 2], ["Milk", 6400, 4]]);
 });
 

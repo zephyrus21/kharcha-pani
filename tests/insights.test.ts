@@ -5,7 +5,8 @@ import { db } from "../db/index.ts";
 import { expenses, groups, users } from "../db/schema.ts";
 import { createGroupExpense, createPersonalExpense } from "../lib/expenses.ts";
 import { createGroup, joinGroup } from "../lib/groups.ts";
-import { getSpending, parseCategory, parsePeriod, summarise, type Spend } from "../lib/insights.ts";
+import { CATEGORIES } from "../lib/categories.ts";
+import { getSpending, parseCategory as parseWith, parsePeriod, summarise, type Spend } from "../lib/insights.ts";
 import { testAccount } from "./fixtures.ts";
 
 const a = crypto.randomUUID();
@@ -54,6 +55,9 @@ test("custom dates: same length before, swapped when reversed, bad ones fall bac
   assert.deepEqual(dates({ range: "custom", from: "2026-12-31", to: "2026-11-15" }, "2026-12-31"), want);
   assert.equal(parsePeriod({ range: "custom", from: "2026-02-30", to: "x" }, "2026-12-31").range, "month");
 });
+
+const builtIn = CATEGORIES.map((c) => ({ ...c, budgetPaise: null, state: "active" as const }));
+const parseCategory = (value: unknown) => parseWith(value, builtIn);
 
 test("parseCategory accepts a category or everything except rent", () => {
   assert.equal(parseCategory("food"), "food");

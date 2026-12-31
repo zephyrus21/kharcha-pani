@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { ExpenseRow } from "@/components/expense-row";
 import { dayLabel, monthName, parseMonth, shiftMonth } from "@/lib/dates";
-import { categoryById } from "@/lib/categories";
+import { findCategory } from "@/lib/categories";
 import { getMonth } from "@/lib/expenses";
 import { formatPaise } from "@/lib/money";
 import { requireUser } from "@/lib/session";
+import { getCategories } from "@/lib/user-categories";
 
 export default async function ExpensesPage({
   searchParams,
@@ -14,7 +15,7 @@ export default async function ExpensesPage({
   const user = await requireUser();
   const { month: rawMonth } = await searchParams;
   const month = parseMonth(rawMonth);
-  const { totalPaise, items } = await getMonth(user.id, month);
+  const [{ totalPaise, items }, categories] = await Promise.all([getMonth(user.id, month), getCategories(user.id)]);
 
   // Items arrive sorted by date, newest first, so consecutive rows share a group.
   const groups: { date: string; rows: typeof items }[] = [];
@@ -67,7 +68,7 @@ export default async function ExpensesPage({
             <h2 className="day">{dayLabel(group.date)}</h2>
             <div className="glass pane flex flex-col">
               {group.rows.map((item) => {
-                const c = categoryById(item.category);
+                const c = findCategory(categories, item.category);
                 return (
                   <ExpenseRow key={item.id} id={item.id} canOpen={item.canOpen} className="row pour">
                     <span aria-hidden="true" className="icon">

@@ -176,12 +176,20 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 
 ## 16. Home
 
+- **Budgets to watch:** categories that have used at least 80% of their monthly budget.
 - **Add again:** personal expenses you added at least twice in 60 days. One tap adds the same one for today, and **Undo** takes it back.
 - **Between you and friends:** what you owe and are owed in every group, with Settle and a WhatsApp reminder.
 - **A tip** appears from the 5th of the month when a category, other than rent and bills, is at least 20% and ₹200 above the same days last month.
 - **Latest** shows the last five expenses and payments that involve you. **See all** opens the full list, month by month.
 
-## 17. Speed
+## 17. Categories
+
+- **Profile, Categories and their budgets** lists your categories with this month's spending. Tap one to change its emoji, name or monthly budget, or to remove it. **Add** makes a new one.
+- Categories and budgets are private to each person. In a group, others see the name and emoji of the category you used. In their totals it counts under their category with the same name, or under Other. The built-in ones are shared: everyone sees them under their own name for them.
+- Insights shows every budget for this month or last month, with no place chosen. Past months are compared with today's budgets.
+- A removed category still names old expenses, and repeating expenses go on using it. Adding the same name again brings it back. Other can't be removed.
+
+## 18. Speed
 
 - **On a phone, use the finished build**, not `pnpm dev`: `pnpm build && pnpm start`.
 - Screens opened in the last 30 seconds come from the phone's memory. Saving anything clears it; someone else's change can take up to 30 seconds to appear.

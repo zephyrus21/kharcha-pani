@@ -1,15 +1,19 @@
 import Link from "next/link";
 import { Amount } from "@/components/amount";
 import { BarChart } from "@/components/bar-chart";
+import { BudgetList } from "@/components/budget-list";
 import { ExpenseRow } from "@/components/expense-row";
 import { InsightsFilters } from "@/components/insights-filters";
-import { categoryById } from "@/lib/categories";
-import { fullDate, shortDate, todayIST } from "@/lib/dates";
+import { budgetUse, findCategory, toOwnCategories } from "@/lib/categories";
+import { getOwnDetails } from "@/lib/accounts";
+import { fullDate, monthName, monthRange, shortDate, todayIST } from "@/lib/dates";
+import { daysBefore } from "@/lib/home";
 import { listGroupOptions } from "@/lib/groups";
 import { getSpending, parseCategory, parsePeriod, summarise, type Bar, type Unit } from "@/lib/insights";
 import { insightsHref } from "@/lib/insights-href";
 import { formatPaise } from "@/lib/money";
 import { requireUser } from "@/lib/session";
+import { getCategories } from "@/lib/user-categories";
 
 const TITLES: Record<Unit, string> = {
   day: "Day by day",
@@ -54,15 +58,31 @@ export default async function InsightsPage({
   const user = await requireUser();
   const params = await searchParams;
   const period = parsePeriod(params, todayIST());
-  const category = parseCategory(params.category);
-  const [rows, groups] = await Promise.all([
-    getSpending(user.id, period.prevFrom, period.to),
+  const month = period.from.slice(0, 7);
+  const [spending, groups, categories, { monthlyBudgetPaise }] = await Promise.all([
+    // Up to the end of the month, as budgets on Home count later dates too. The rest of the screen stops at period.to.
+    getSpending(user.id, period.prevFrom, period.range === "month" ? daysBefore(monthRange(month).to, 1) : period.to),
     listGroupOptions(user.id),
+    getCategories(user.id),
+    getOwnDetails(user.id),
   ]);
+  const category = parseCategory(params.category, categories);
+  const rows = toOwnCategories(categories, spending);
+  const name = (id: string) => findCategory(categories, id).label;
   const where = params.where === "personal" || groups.some((g) => g.id === params.where) ? String(params.where) : "";
   // Custom dates stay as typed, even when reversed, so the address always matches the two date boxes.
   const typed = period.range === "custom" ? { from: String(params.from), to: String(params.to) } : period;
   const filter = { range: period.range, from: typed.from, to: typed.to, where, category };
+  // Budgets are for one whole month of everything, so they only fit these two ranges and no group.
+  const inMonth = rows.filter((row) => row.spentOn >= period.from);
+  const showBudgets = (period.range === "month" || period.range === "last") && where === "";
+  const budgets = showBudgets
+    ? budgetUse(categories, inMonth).filter((c) => category === "" || (category === "-rent" ? c.id !== "rent" : c.id === category))
+    : [];
+  const budgetLeft =
+    showBudgets && category === "" && monthlyBudgetPaise !== null
+      ? monthlyBudgetPaise - inMonth.reduce((sum, row) => sum + row.sharePaise, 0)
+      : null;
   const data = summarise(rows, period, where, category);
   const bars = data.bars.map((bar) => ({ label: barLabel(bar, data.unit), paise: bar.paise }));
   const topDay = data.weekdays?.reduce((best, day) => (day.paise > best.paise ? day : best));
@@ -72,7 +92,12 @@ export default async function InsightsPage({
   return (
     <main className="group page flex flex-1 flex-col gap-4 px-5 pt-[46px] pb-30">
       <h1 className="sr-only">Insights</h1>
-      <InsightsFilters filter={filter} groups={groups.map(({ id, name }) => ({ id, name }))} />
+      <InsightsFilters
+        filter={filter}
+        categories={categories.filter((c) => c.state === "active" || c.id === category)}
+        rentName={name("rent")}
+        groups={groups.map(({ id, name }) => ({ id, name }))}
+      />
 
       <section aria-label="Total" className="glass rounded-[30px] p-5">
         <p className="note">
@@ -89,6 +114,14 @@ export default async function InsightsPage({
             </>
           )}
         </p>
+        {budgetLeft !== null && monthlyBudgetPaise !== null && (
+          <p className="mt-1">
+            <b className={budgetLeft < 0 ? "text-owe" : ""}>
+              {formatPaise(Math.abs(budgetLeft))} {budgetLeft < 0 ? "over" : "left"}
+            </b>{" "}
+            of your {formatPaise(monthlyBudgetPaise)} budget
+          </p>
+        )}
         <dl className="mt-3.5 grid grid-cols-2 gap-3 border-t border-line pt-3.5">
           <div className="flex flex-col-reverse">
             <dt className="note">a day on average</dt>
@@ -117,6 +150,20 @@ export default async function InsightsPage({
         )
       )}
 
+      {budgets.length > 0 && (
+        <section aria-labelledby="budgets-heading" className="flex flex-col gap-1">
+          <div className="flex min-h-11 items-center justify-between">
+            <h2 id="budgets-heading" className="day">
+              Budgets for {monthName(month, false)}
+            </h2>
+            <Link href="/categories" className="flex min-h-11 items-center px-1 font-semibold">
+              Edit
+            </Link>
+          </div>
+          <BudgetList items={budgets} />
+        </section>
+      )}
+
       {data.byCategory.length > 0 && (
         <section aria-label="By category" className="glass rounded-[30px] p-5 pb-2.5 group-has-[[aria-busy=true]]:pointer-events-none">
           <div className="mb-1 flex min-h-11 items-center justify-between gap-3">
@@ -135,7 +182,7 @@ export default async function InsightsPage({
             )}
           </div>
           {data.byCategory.map((row) => {
-            const c = categoryById(row.category);
+            const c = findCategory(categories, row.category);
             const on = row.category === category;
             const dim = category === "-rent" ? row.category === "rent" : category !== "" && !on;
             return (
@@ -179,7 +226,7 @@ export default async function InsightsPage({
           hint={`${topDay.label} is highest`}
           bars={data.weekdays}
           axis={data.weekdays.map((day) => day.label)}
-          note="Rent and bills left out."
+          note={`${name("rent")} and ${name("bills").toLowerCase()} left out.`}
         />
       )}
 
@@ -188,7 +235,7 @@ export default async function InsightsPage({
           <h2 className="day">Biggest expenses</h2>
           <div className="glass pane flex flex-col">
             {data.biggest.map((item) => {
-              const c = categoryById(item.category);
+              const c = findCategory(categories, item.original ?? item.category);
               return (
                 <ExpenseRow key={item.id} id={item.id} canOpen={item.canOpen} className="row">
                   <span aria-hidden="true" className="icon">

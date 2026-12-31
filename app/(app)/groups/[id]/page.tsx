@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Amount } from "@/components/amount";
-import { categoryById } from "@/lib/categories";
+import { findCategory } from "@/lib/categories";
 import { dayLabel } from "@/lib/dates";
 import { getGroup, getGroupLedger, memberLabel } from "@/lib/groups";
 import { reminderMessage, whatsappUrl } from "@/lib/invite";
 import { formatPaise } from "@/lib/money";
 import { requestOrigin } from "@/lib/origin";
 import { requireUser } from "@/lib/session";
+import { getCategories } from "@/lib/user-categories";
 import { isUuid } from "@/lib/uuid";
 import { removeSettlement } from "@/app/actions/settlements";
 import { ActionForm } from "@/components/action-form";
@@ -16,7 +17,11 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   // A logged-out friend who opens a group link is sent back here after signing in.
   const user = await requireUser(isUuid(id) ? `/groups/${id}` : undefined);
-  const [group, ledger] = await Promise.all([getGroup(user.id, id), getGroupLedger(user.id, id)]);
+  const [group, ledger, categories] = await Promise.all([
+    getGroup(user.id, id),
+    getGroupLedger(user.id, id),
+    getCategories(user.id),
+  ]);
   if (!group || !ledger) notFound();
 
   const nameOf = (userId: string) => {
@@ -183,7 +188,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
                     );
                   }
                   const item = entry.item;
-                  const c = categoryById(item.category);
+                  const c = findCategory(categories, item.category);
                   const net = (item.paidBy === user.id ? item.amountPaise : 0) - item.mySharePaise;
                   const status =
                     net > 0

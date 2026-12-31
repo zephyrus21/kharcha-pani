@@ -1,24 +1,29 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExpenseForm } from "@/components/expense-form";
-import { categoryById } from "@/lib/categories";
+import { findCategory } from "@/lib/categories";
 import { fullDate, todayIST } from "@/lib/dates";
 import { getGroupExpense, getPersonalExpense } from "@/lib/expenses";
 import { listGroupOptions } from "@/lib/groups";
 import { formatPaise, paiseToRupeeString } from "@/lib/money";
 import { requireUser } from "@/lib/session";
+import { getCategories } from "@/lib/user-categories";
 import type { SplitType } from "@/lib/split";
 
 export default async function EditExpensePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
 
-  const [group, groups] = await Promise.all([getGroupExpense(user.id, id), listGroupOptions(user.id)]);
+  const [group, groups, categories] = await Promise.all([
+    getGroupExpense(user.id, id),
+    listGroupOptions(user.id),
+    getCategories(user.id),
+  ]);
   if (group) {
     const members = groups.find((g) => g.id === group.groupId)?.members.map((m) => m.id) ?? [];
     // Someone in it was removed from the group, so it can only be read (see changeableGroup).
     if (![group.paidBy, ...group.splits.map((s) => s.userId)].every((person) => members.includes(person))) {
-      const c = categoryById(group.category);
+      const c = findCategory(categories, group.category);
       return (
         <main className="page flex flex-1 flex-col gap-4 px-5 pt-4 pb-6">
           <header className="flex items-center gap-2 px-1">
@@ -47,6 +52,7 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
         today={todayIST()}
         currentUserId={user.id}
         groups={groups}
+        categories={categories}
         initial={{
           amount: paiseToRupeeString(group.amountPaise),
           category: group.category,
@@ -72,6 +78,7 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
       today={todayIST()}
       currentUserId={user.id}
       groups={[]}
+      categories={categories}
       backHref={`/expenses?month=${row.spentOn.slice(0, 7)}`}
       initial={{
         amount: paiseToRupeeString(row.amountPaise),

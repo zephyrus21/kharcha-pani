@@ -4,7 +4,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { saveRecurring } from "@/app/actions/recurring";
 import { removeExpense, saveExpense } from "@/app/actions/expenses";
-import { CATEGORIES } from "@/lib/categories";
+import type { Category } from "@/lib/categories";
 import { isDate, type Frequency } from "@/lib/dates";
 import { resolveSplits } from "@/lib/expense-input";
 import { formatPaise, paiseToRupeeString, parseRupees } from "@/lib/money";
@@ -29,6 +29,7 @@ export function ExpenseForm({
   today,
   currentUserId,
   groups,
+  categories,
   preselectGroupId,
   schedule,
   title,
@@ -42,6 +43,7 @@ export function ExpenseForm({
   today: string;
   currentUserId: string;
   groups: GroupOption[];
+  categories: Category[];
   preselectGroupId?: string;
   // Shows the Repeat field. With ruleId set, this edits that repeating rule instead of adding an expense.
   schedule?: { ruleId?: string; frequency?: Frequency; endDate?: string };
@@ -72,7 +74,9 @@ export function ExpenseForm({
     if (strip.current && chosen) strip.current.scrollLeft = chosen.offsetLeft - strip.current.clientWidth / 2 + chosen.offsetWidth / 2;
   }, []);
   const [amount, setAmount] = useState(initial?.amount ?? "");
-  const [category, setCategory] = useState(initial?.category ?? "food");
+  // The one an expense already has stays on offer, even when it was removed or is someone else's.
+  const choices = categories.filter((c) => c.state === "active" || c.id === initial?.category);
+  const [category, setCategory] = useState(initial?.category ?? choices[0].id);
   const [description, setDescription] = useState(initial?.description ?? "");
   const [spentOn, setSpentOn] = useState(initial?.spentOn ?? today);
 
@@ -180,10 +184,10 @@ export function ExpenseForm({
           <fieldset className="min-w-0">
             <legend className="sr-only">Category</legend>
             <div ref={strip} className={`strip py-2 ${sheet ? "-mx-[22px] px-[22px]" : "-mx-5 px-5"}`}>
-              {CATEGORIES.map((c) => (
+              {choices.map((c) => (
                 <label
                   key={c.id}
-                  className="flex h-[62px] w-[76px] shrink-0 cursor-pointer flex-col items-center justify-center rounded-[20px] bg-chip text-sm font-medium shadow-[inset_0_0_0_1px_var(--color-line)] transition-[scale,background-color,color] duration-300 ease-(--spring) has-[:checked]:scale-105 has-[:checked]:bg-act has-[:checked]:text-on-act has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-act"
+                  className="flex h-[62px] max-w-32 min-w-[76px] shrink-0 cursor-pointer flex-col items-center justify-center rounded-[20px] bg-chip px-2 text-sm font-medium shadow-[inset_0_0_0_1px_var(--color-line)] transition-[scale,background-color,color] duration-300 ease-(--spring) has-[:checked]:scale-105 has-[:checked]:bg-act has-[:checked]:text-on-act has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-act"
                 >
                   <input
                     type="radio"
@@ -196,7 +200,7 @@ export function ExpenseForm({
                   <span aria-hidden="true" className="text-[21px] leading-tight">
                     {c.emoji}
                   </span>
-                  {c.label}
+                  <span className="max-w-full truncate">{c.label}</span>
                 </label>
               ))}
             </div>

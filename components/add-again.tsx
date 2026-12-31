@@ -2,10 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { addAgain, undoAddAgain } from "@/app/actions/expenses";
-import { categoryById } from "@/lib/categories";
 import { formatPaise } from "@/lib/money";
 
-type Item = { id: string; description: string; category: string; amountPaise: number };
+type Item = { id: string; description: string; category: string; emoji: string; amountPaise: number };
 
 // One tap adds the same personal expense again, dated today.
 export function AddAgain({ items }: { items: Item[] }) {
@@ -46,7 +45,7 @@ export function AddAgain({ items }: { items: Item[] }) {
             className="glass press flex min-h-14 max-w-52 shrink-0 items-center gap-2.5 rounded-[20px] py-1.5 pr-4 pl-3 text-left aria-disabled:opacity-60"
           >
             <span aria-hidden="true" className="text-xl">
-              {categoryById(item.category).emoji}
+              {item.emoji}
             </span>
             <span className="min-w-0 text-[14.5px] leading-tight">
               <span className="block truncate">{item.description}</span>
