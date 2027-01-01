@@ -3,10 +3,8 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "../db/index.ts";
 import { expenseSplits, expenses, groups, settlements, users } from "../db/schema.ts";
 import { simplifyDebts } from "./balances.ts";
+import { daysBefore } from "./dates.ts";
 import { canOpen } from "./expenses.ts";
-
-export const daysBefore = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
 
 // The category that grew most since the same days of last month, when the rise is big enough to mention.
 // Rent and bills are left out: they are fixed. The first days of a month are too few to compare.

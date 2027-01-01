@@ -8,6 +8,7 @@ import type { Category } from "@/lib/categories";
 import { isDate, type Frequency } from "@/lib/dates";
 import { resolveSplits } from "@/lib/expense-input";
 import { formatPaise, paiseToRupeeString, parseRupees } from "@/lib/money";
+import { parseQuickAdd } from "@/lib/quick-add";
 import { repeatSummary } from "@/lib/recurring-input";
 import type { Split, SplitType } from "@/lib/split";
 import { SplitFields } from "@/components/split-fields";
@@ -30,6 +31,7 @@ export function ExpenseForm({
   currentUserId,
   groups,
   categories,
+  past,
   preselectGroupId,
   schedule,
   title,
@@ -44,6 +46,8 @@ export function ExpenseForm({
   currentUserId: string;
   groups: GroupOption[];
   categories: Category[];
+  // Earlier notes with their category. Shows the line that fills in the rest of a new expense.
+  past?: [string, string][];
   preselectGroupId?: string;
   // Shows the Repeat field. With ruleId set, this edits that repeating rule instead of adding an expense.
   schedule?: { ruleId?: string; frequency?: Frequency; endDate?: string };
@@ -62,23 +66,44 @@ export function ExpenseForm({
   const [repeat, setRepeat] = useState<"" | Frequency>(schedule?.frequency ?? "");
   const [endDate, setEndDate] = useState(schedule?.endDate ?? "");
 
+  const [line, setLine] = useState("");
+
   // A second tap before the pending state renders must not submit again. Cleared when a new result arrives.
   const sending = useRef(false);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     sending.current = false;
   }, [state]);
-  // Bring the chosen category into view when it starts off the edge of the row.
+  // Bring the chosen category into view when it starts off the edge of the row, or the quick line picks it.
   useEffect(() => {
     const chosen = strip.current?.querySelector<HTMLElement>("label:has(:checked)");
     if (strip.current && chosen) strip.current.scrollLeft = chosen.offsetLeft - strip.current.clientWidth / 2 + chosen.offsetWidth / 2;
-  }, []);
+  }, [line]);
   const [amount, setAmount] = useState(initial?.amount ?? "");
   // The one an expense already has stays on offer, even when it was removed or is someone else's.
   const choices = categories.filter((c) => c.state === "active" || c.id === initial?.category);
   const [category, setCategory] = useState(initial?.category ?? choices[0].id);
   const [description, setDescription] = useState(initial?.description ?? "");
   const [spentOn, setSpentOn] = useState(initial?.spentOn ?? today);
+
+  // Fills in only what the new text reads differently, so a field corrected by hand stays as it is.
+  function changeLine(next: string) {
+    const read = (text: string) => {
+      const found = parseQuickAdd(text, today, categories, past ?? []);
+      return {
+        ...found,
+        amount: found.amountPaise === null ? "" : paiseToRupeeString(found.amountPaise).replace(/\.00$/, ""),
+        category: text.trim() === "" ? choices[0].id : found.category,
+      };
+    };
+    const before = read(line);
+    const after = read(next);
+    setLine(next);
+    if (after.amount !== before.amount) setAmount(after.amount);
+    if (after.description !== before.description) setDescription(after.description);
+    if (after.category !== before.category) setCategory(after.category);
+    if (after.spentOn !== before.spentOn) setSpentOn(after.spentOn);
+  }
 
   const startGroupId = initialGroup?.groupId ?? preselectGroupId ?? "";
   const membersOf = (groupId: string) => groups.find((g) => g.id === groupId)?.members ?? [];
@@ -136,6 +161,22 @@ export function ExpenseForm({
       ? repeatSummary({ frequency: repeat, date: spentOn, endDate: endDate || null }, today)
       : "";
 
+  const noteField = (
+    <label className="flex min-w-0 flex-col gap-1">
+      <span className="text-sm text-muted">Note</span>
+      <input
+        name="description"
+        required
+        maxLength={200}
+        autoComplete="off"
+        placeholder="Dinner at Dominos"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        className="field"
+      />
+    </label>
+  );
+
   const form = (
         <form
           action={formAction}
@@ -150,19 +191,27 @@ export function ExpenseForm({
           className={sheet ? "flex min-h-0 flex-1 flex-col" : "glass rise flex flex-1 flex-col rounded-[34px] p-5"}
         >
           <div className={`flex flex-col gap-3 ${sheet ? "-mx-[22px] min-h-0 flex-1 overflow-y-auto px-[22px]" : ""}`}>
-          <label className="flex flex-col gap-1">
-            <span className="text-sm text-muted">Note</span>
+          {past ? (
             <input
-              name="description"
-              required
-              maxLength={200}
+              aria-label="Quick add"
+              placeholder="Try “250 chai”"
+              autoFocus
               autoComplete="off"
-              placeholder="Dinner at Dominos"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="field"
+              enterKeyHint="done"
+              maxLength={200}
+              value={line}
+              onChange={(e) => changeLine(e.target.value)}
+              onKeyDown={(e) => {
+                // Closes the keyboard to show what was filled in. Only Save saves.
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                e.currentTarget.blur();
+              }}
+              className="field shrink-0"
             />
-          </label>
+          ) : (
+            noteField
+          )}
           <label className="flex items-center border-b-2 border-transparent focus-within:border-line" style={{ fontStretch: "82%" }}>
             <span className="sr-only">Amount (₹)</span>
             <span aria-hidden="true" className="text-[66px] leading-none font-[750]">
@@ -171,7 +220,7 @@ export function ExpenseForm({
             <input
               name="amount"
               inputMode="decimal"
-              autoFocus
+              autoFocus={!past}
               autoComplete="off"
               placeholder="0"
               value={amount}
@@ -207,6 +256,7 @@ export function ExpenseForm({
           </fieldset>
 
           <div className="grid grid-cols-2 gap-3">
+          {past && noteField}
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-sm text-muted">{editingRule ? "Next date" : "Date"}</span>
             <input

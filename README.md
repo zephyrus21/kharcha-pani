@@ -197,3 +197,9 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 - Balances and totals are never cached on the server, so they can't be out of date there.
 - Most waiting is the distance to the database. `vercel.json` runs the app in Singapore (`sin1`), next to the Neon database. If you move one, move the other.
 - Run Lighthouse in an Incognito window: browser extensions such as password managers slow the page and lower the score.
+
+## 19. Quick add
+
+- Tap **+** and type a line such as `250 chai` or `auto to office 120 yesterday`, or say it with the mic on your keyboard. It fills in the amount, category, note and date below. Correct anything, then **Save expense**.
+- It reads one expense in English, by fixed rules in `lib/quick-add.ts`, on your phone and without AI. A price marked with ₹ or rs wins; otherwise the biggest number is the price.
+- A note you used this month or last month gets the same category again. After that it looks for a category's name, then common words, then uses Other.
