@@ -9,7 +9,7 @@ import "./globals.css";
 const anek = Anek_Latin({ subsets: ["latin", "latin-ext"], axes: ["wdth"], variable: "--font-anek" });
 
 const LIGHT = "#eef7f6";
-const DARK = "#113a47";
+const DARK = "#000000";
 
 export const metadata: Metadata = {
   title: "Kharcha Pani",

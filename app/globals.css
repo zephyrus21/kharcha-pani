@@ -3,25 +3,25 @@
 /* Every colour has a light and a dark value. The html element's color-scheme decides which one applies. */
 @theme {
   --font-sans: var(--font-anek), ui-sans-serif, system-ui, sans-serif;
-  --color-canvas: light-dark(#dcedee, #0a222c);
-  --color-ink: light-dark(#0b2f3a, #e9f7f6);
-  --color-muted: light-dark(#264e5a, #b5d3d7);
-  --color-owed: light-dark(#07614f, #8be5c6);
-  --color-owe: light-dark(#a3122f, #ffb4a8);
-  --color-act: light-dark(#0b3f4d, #9fe6e4);
-  --color-on-act: light-dark(#f2fbfb, #06252f);
-  --color-line: light-dark(rgb(11 47 58 / 0.12), rgb(200 240 244 / 0.14));
-  --color-chip: light-dark(rgb(255 255 255 / 0.66), rgb(180 232 238 / 0.12));
-  --color-pane: light-dark(rgb(255 255 255 / 0.5), rgb(120 200 212 / 0.11));
-  --color-pill: light-dark(rgb(255 255 255 / 0.8), rgb(180 232 238 / 0.18));
-  --color-water: light-dark(#5cc4cc, #1b7082);
-  --color-deep: light-dark(#1d8b9b, #0c4a5b);
-  --color-bar: light-dark(#1d8b9b, #46b9c8);
-  --color-sheet: light-dark(#ecf8f8, #10343f);
-  --color-dim: light-dark(rgb(8 50 62 / 0.3), rgb(2 12 17 / 0.6));
-  --color-rim: light-dark(rgb(255 255 255 / 0.55), rgb(190 238 242 / 0.15));
-  --color-shine: light-dark(#ffffff, rgb(214 248 250 / 0.42));
-  --color-drop: light-dark(rgb(10 70 86 / 0.5), rgb(0 0 0 / 0.65));
+  --color-canvas: light-dark(#dcedee, #000000);
+  --color-ink: light-dark(#0b2f3a, #ffffff);
+  --color-muted: light-dark(#264e5a, #a9afb1);
+  --color-owed: light-dark(#07614f, #7fe8c4);
+  --color-owe: light-dark(#a3122f, #ffaa9d);
+  --color-act: light-dark(#0b3f4d, #46c6d4);
+  --color-on-act: light-dark(#f2fbfb, #00161b);
+  --color-line: light-dark(rgb(11 47 58 / 0.12), rgb(255 255 255 / 0.13));
+  --color-chip: light-dark(rgb(255 255 255 / 0.66), rgb(255 255 255 / 0.09));
+  --color-pane: light-dark(rgb(255 255 255 / 0.5), rgb(40 45 48 / 0.6));
+  --color-pill: light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.17));
+  --color-water: light-dark(#5cc4cc, #0c7686);
+  --color-deep: light-dark(#1d8b9b, #05333d);
+  --color-bar: light-dark(#1d8b9b, #35c3d4);
+  --color-sheet: light-dark(#ecf8f8, #0f1011);
+  --color-dim: light-dark(rgb(8 50 62 / 0.3), rgb(0 0 0 / 0.75));
+  --color-rim: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.15));
+  --color-shine: light-dark(#ffffff, rgb(255 255 255 / 0.34));
+  --color-drop: light-dark(rgb(10 70 86 / 0.5), #000000);
 }
 
 :root {
@@ -52,9 +52,9 @@ body {
     pointer-events: none;
     background: linear-gradient(
       170deg,
-      light-dark(#eef7f6, #113a47),
-      light-dark(#c5e1e6, #0a2733) 55%,
-      light-dark(#9fcfd6, #061922)
+      light-dark(#eef7f6, #000000),
+      light-dark(#c5e1e6, #000000) 55%,
+      light-dark(#9fcfd6, #000000)
     );
   }
   .backdrop::before,
@@ -65,14 +65,14 @@ body {
     top: 260px;
     width: 420px;
     height: 420px;
-    border: 26px solid light-dark(rgb(255 255 255 / 0.5), rgb(96 214 224 / 0.17));
+    border: 26px solid light-dark(rgb(255 255 255 / 0.5), rgb(53 195 212 / 0.34));
     border-radius: 44% 56% 61% 39%;
     filter: blur(18px);
   }
   .backdrop::after {
     left: min(-190px, calc(50% - 385px));
     top: 430px;
-    border-color: light-dark(rgb(255 255 255 / 0.4), rgb(96 214 224 / 0.12));
+    border-color: light-dark(rgb(255 255 255 / 0.4), rgb(53 195 212 / 0.24));
   }
 
   /* The month as a glass of water. --level is how full it is, in percent. */
