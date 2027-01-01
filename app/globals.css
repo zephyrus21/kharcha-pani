@@ -41,6 +41,8 @@ body {
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+  /* Long words and names wrap instead of making the screen wider. */
+  overflow-wrap: break-word;
 }
 
 @layer components {
@@ -182,6 +184,12 @@ body {
     color: var(--color-ink);
     outline: none;
     transition: box-shadow 0.2s, border-color 0.2s;
+  }
+  /* iPhones give these a width of their own, which ignores the box they are in. */
+  .field:is([type="date"], [type="month"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
   }
   .field:focus-visible {
     border-color: var(--color-act);

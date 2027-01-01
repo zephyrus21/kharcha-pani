@@ -190,7 +190,7 @@ export function ExpenseForm({
           }}
           className={sheet ? "flex min-h-0 flex-1 flex-col" : "glass rise flex flex-1 flex-col rounded-[34px] p-5"}
         >
-          <div className={`flex flex-col gap-3 ${sheet ? "-mx-[22px] min-h-0 flex-1 overflow-y-auto px-[22px]" : ""}`}>
+          <div className={`flex flex-col gap-3 ${sheet ? "-mx-[22px] min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[22px]" : ""}`}>
           {past ? (
             <input
               aria-label="Quick add"

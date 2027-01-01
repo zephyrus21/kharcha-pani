@@ -107,7 +107,7 @@ function Editor({ item, onClose, onRemoved }: { item: Item | null; onClose: () =
           const data = new FormData(e.currentTarget);
           run(() => saveCategoryAction(item?.id ?? null, data));
         }}
-        className="flex flex-col gap-3 overflow-y-auto p-[22px]"
+        className="flex flex-col gap-3 overflow-x-hidden overflow-y-auto p-[22px]"
       >
         <div className="flex items-center justify-between">
           <h2 id="category-heading" ref={item ? (el) => void (start.current = el) : undefined} tabIndex={-1} className="outline-none text-[17px] font-semibold">

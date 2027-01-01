@@ -70,7 +70,7 @@ export function SettleForm({
         }}
         className={sheet ? "flex min-h-0 flex-1 flex-col" : "glass rise flex flex-1 flex-col rounded-[34px] p-5"}
       >
-        <div className={`flex flex-col gap-3 ${sheet ? "-mx-[22px] min-h-0 flex-1 overflow-y-auto px-[22px]" : ""}`}>
+        <div className={`flex flex-col gap-3 ${sheet ? "-mx-[22px] min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[22px]" : ""}`}>
         {sheet && <p className="text-[17px] font-medium">Settle up in {groupName}</p>}
           <label className="-mt-3 flex items-center border-b-2 border-transparent focus-within:border-line" style={{ fontStretch: "82%" }}>
             <span className="sr-only">Amount (₹)</span>
