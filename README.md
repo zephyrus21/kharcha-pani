@@ -176,6 +176,7 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 
 - The Insights tab shows where your money goes: the total, spending over time, categories, the usual day of the week and the five biggest expenses. Group expenses count only your share.
 - **Search** at the top looks through every month by note, category, group, who paid, or exact amount, whatever the filters are. Payments between people are not searched.
+- **Income and savings:** the card under the total opens a screen where you add your salary once, or a one-time income. It shows what you saved in each of the last 12 months: income minus your own spending. Adding an income again under the same name from a later month is a raise; earlier months keep the old amount.
 - Filter by time, by personal or one group, and by category. The filters are in the address, so Back and a refresh keep them.
 - A period that is still running is compared with the same days of the one before it. The weekday chart leaves out rent and bills, and needs at least 14 days.
 

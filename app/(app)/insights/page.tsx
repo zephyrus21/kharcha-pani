@@ -11,6 +11,7 @@ import { getOwnDetails } from "@/lib/accounts";
 import { daysBefore, fullDate, monthName, monthRange, shortDate, todayIST } from "@/lib/dates";
 import { listGroupOptions } from "@/lib/groups";
 import { getSpending, parseCategory, parsePeriod, summarise, type Bar, type Unit } from "@/lib/insights";
+import { getIncome, incomeIn } from "@/lib/income";
 import { insightsHref } from "@/lib/insights-href";
 import { formatPaise } from "@/lib/money";
 import { requireUser } from "@/lib/session";
@@ -66,12 +67,13 @@ export default async function InsightsPage({
 
   const period = parsePeriod(params, todayIST());
   const month = period.from.slice(0, 7);
-  const [spending, groups, categories, { monthlyBudgetPaise }] = await Promise.all([
+  const [spending, groups, categories, { monthlyBudgetPaise }, income] = await Promise.all([
     // Up to the end of the month, as budgets on Home count later dates too. The rest of the screen stops at period.to.
     getSpending(user.id, period.prevFrom, period.range === "month" ? daysBefore(monthRange(month).to, 1) : period.to),
     listGroupOptions(user.id),
     getCategories(user.id),
     getOwnDetails(user.id),
+    getIncome(user.id),
   ]);
   const category = parseCategory(params.category, categories);
   const rows = toOwnCategories(categories, spending);
@@ -90,6 +92,10 @@ export default async function InsightsPage({
     showBudgets && category === "" && monthlyBudgetPaise !== null
       ? monthlyBudgetPaise - inMonth.reduce((sum, row) => sum + row.sharePaise, 0)
       : null;
+  // Savings only make sense for everything in one whole month.
+  const showSaved = showBudgets && category === "";
+  const incomePaise = incomeIn(income, month);
+  const savedPaise = incomePaise - inMonth.reduce((sum, row) => sum + row.sharePaise, 0);
   const showAll = params.all === "1";
   const data = summarise(rows, period, where, category);
   const bars = data.bars.map((bar) => ({ label: barLabel(bar, data.unit), paise: bar.paise }));
@@ -152,6 +158,24 @@ export default async function InsightsPage({
           </div>
         </dl>
       </section>
+
+      {showSaved && (
+        <Link href="/insights/savings" className="glass press flex items-center justify-between gap-3 rounded-[26px] px-5 py-4">
+          {incomePaise === 0 ? (
+            <span className="font-semibold">{income.length === 0 ? "Add your income to see what you save" : `No income in ${monthName(month, false)}`}</span>
+          ) : (
+            <span className="min-w-0">
+              <span className="note">
+                {savedPaise < 0 ? "Overspent" : "Saved"} in {monthName(month, false)}
+                {period.range === "month" && " so far"}
+              </span>
+              <b className={`block text-2xl tabular-nums ${savedPaise < 0 ? "text-owe" : "text-owed"}`}>{formatPaise(Math.abs(savedPaise))}</b>
+              <span className="note">of {formatPaise(incomePaise)} income</span>
+            </span>
+          )}
+          <span className="shrink-0 font-semibold">{income.length === 0 ? "Add" : "See all"}</span>
+        </Link>
+      )}
 
       {data.items.length === 0 ? (
         <p className="glass rounded-[30px] p-5 text-muted">No expenses match these filters.</p>

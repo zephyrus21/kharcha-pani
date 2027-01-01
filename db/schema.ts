@@ -56,6 +56,27 @@ export const categories = pgTable(
   ],
 );
 
+// Money coming in. Months are "YYYY-MM", both included. No last month means it still comes every month,
+// and a one-time income starts and ends in the same month.
+export const income = pgTable(
+  "income",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    name: text("name").notNull(),
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    fromMonth: text("from_month").notNull(),
+    untilMonth: text("until_month"),
+  },
+  (t) => [
+    index("income_user_id_idx").on(t.userId),
+    check("income_amount_positive", sql`${t.amountPaise} > 0`),
+    check("income_months_in_order", sql`${t.untilMonth} >= ${t.fromMonth}`),
+  ],
+);
+
 export const groups = pgTable("group", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),

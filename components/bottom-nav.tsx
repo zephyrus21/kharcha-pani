@@ -31,7 +31,7 @@ export function BottomNav() {
   const addHref = groupId ? `/expenses/new?group=${groupId}` : "/expenses/new";
 
   // Repeating expenses are reached from Profile.
-  const at = pathname === "/" || pathname === "/expenses" ? 0 : pathname.startsWith("/groups") ? 1 : pathname === "/insights" ? 3 : /^\/(profile|recurring|categories)/.test(pathname) ? 4 : -1;
+  const at = pathname === "/" || pathname === "/expenses" ? 0 : pathname.startsWith("/groups") ? 1 : pathname.startsWith("/insights") ? 3 : /^\/(profile|recurring|categories)/.test(pathname) ? 4 : -1;
 
   const tab = ({ href, label, place, icon }: (typeof TABS)[number]) => (
     <Link
