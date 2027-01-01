@@ -4,8 +4,8 @@ import { dayLabel } from "@/lib/dates";
 import type { Spend } from "@/lib/insights";
 import { formatPaise } from "@/lib/money";
 
-// Expenses under a heading for each day. A day in another year than the first one says so.
-export function ExpenseDays({ items, categories }: { items: Spend[]; categories: Category[] }) {
+// Expenses under a heading for each day. A day outside `year`, or else the first one's year, says so.
+export function ExpenseDays({ items, categories, year }: { items: Spend[]; categories: Category[]; year?: string }) {
   // Items arrive sorted by date, newest first, so consecutive rows share a group.
   const groups: { date: string; rows: Spend[] }[] = [];
   for (const item of items) {
@@ -18,7 +18,7 @@ export function ExpenseDays({ items, categories }: { items: Spend[]; categories:
     <section key={group.date} className="flex flex-col gap-3">
       <h2 className="day">
         {dayLabel(group.date)}
-        {group.date.slice(0, 4) !== items[0].spentOn.slice(0, 4) && ` ${group.date.slice(0, 4)}`}
+        {group.date.slice(0, 4) !== (year ?? items[0].spentOn.slice(0, 4)) && ` ${group.date.slice(0, 4)}`}
       </h2>
       <div className="glass pane flex flex-col">
         {group.rows.map((item) => {

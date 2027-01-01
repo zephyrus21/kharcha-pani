@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { todayIST } from "@/lib/dates";
-import { joinGroup, createGroup, removeMember, setInvite } from "@/lib/groups";
+import { joinGroup, createGroup, leaveGroup, removeMember, setHidden, setInvite } from "@/lib/groups";
 import { parseGroupName } from "@/lib/invite";
 import { requireUser } from "@/lib/session";
 
@@ -34,6 +34,22 @@ export async function removeMemberAction(groupId: string, memberId: string): Pro
   const user = await requireUser();
   await removeMember(user.id, groupId, memberId, todayIST());
   revalidatePath(`/groups/${groupId}/settings`);
+}
+
+// When it is refused, the refreshed page shows my balance.
+export async function leaveGroupAction(groupId: string): Promise<void> {
+  const user = await requireUser();
+  const left = await leaveGroup(user.id, groupId, todayIST());
+  if (!left) return revalidatePath(`/groups/${groupId}/settings`);
+  revalidatePath("/groups");
+  redirect("/groups");
+}
+
+export async function setHiddenAction(groupId: string, hidden: boolean): Promise<void> {
+  const user = await requireUser();
+  await setHidden(user.id, groupId, hidden);
+  revalidatePath("/groups");
+  redirect("/groups");
 }
 
 export async function joinGroupAction(token: string): Promise<void> {

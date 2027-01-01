@@ -4,7 +4,7 @@ import { randomInt } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { users } from "../db/schema.ts";
-import { checkLogin, createAccount, liveToken, resetPassword } from "../lib/accounts.ts";
+import { changePassword, checkLogin, createAccount, liveToken, resetPassword } from "../lib/accounts.ts";
 import { hashPassword, verifyPassword } from "../lib/password.ts";
 import { parsePhone } from "../lib/phone.ts";
 
@@ -156,4 +156,34 @@ test("a login lasts 30 days at most, and a password reset ends it", async () => 
   assert.equal(await resetPassword(phone, "brand new pass"), true);
   assert.equal(await liveToken(token, undefined, now), null);
   assert.ok(await liveToken({ sub: id }, id, now), "logging in again works");
+});
+
+test("changePassword needs the current password, ends other logins, and refuses weak ones", async () => {
+  const phone = newPhone();
+  const id = await signUp(phone);
+  const token = await liveToken({ sub: id }, id);
+  const error = async (current: unknown, next: unknown) => {
+    const result = await changePassword(id, current, next);
+    return result.ok ? null : result.error;
+  };
+  assert.match((await error("wrong password", "brand new pass"))!, /isn't your current password/);
+  assert.match((await error(PASSWORD, "short"))!, /8 to 128/);
+  assert.match((await error(PASSWORD, "password123"))!, /too easy/);
+  assert.match((await error(PASSWORD, parsePhone(phone)))!, /too easy/);
+  assert.match((await error(PASSWORD, PASSWORD))!, /the same/);
+  assert.ok(await checkLogin(phone, PASSWORD), "nothing changed so far");
+  assert.ok(await liveToken(token!), "still logged in");
+
+  assert.deepEqual(await changePassword(id, PASSWORD, "brand new pass"), { ok: true, phone: parsePhone(phone) });
+  assert.equal(await checkLogin(phone, PASSWORD), null);
+  assert.ok(await checkLogin(phone, "brand new pass"));
+  assert.equal(await liveToken(token!), null);
+});
+
+test("wrong tries at changePassword lock the account like logging in does", async () => {
+  const phone = newPhone();
+  const id = await signUp(phone);
+  for (let i = 0; i < 5; i++) await changePassword(id, "wrong password", "brand new pass");
+  assert.equal((await changePassword(id, PASSWORD, "brand new pass")).ok, false);
+  assert.equal(await checkLogin(phone, PASSWORD), null);
 });

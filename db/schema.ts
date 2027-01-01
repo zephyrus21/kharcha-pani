@@ -76,6 +76,8 @@ export const groupMembers = pgTable(
       .notNull()
       .references(() => users.id),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    // This person put the group away. It only leaves their list while they are settled up.
+    hidden: boolean("hidden").notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.groupId, t.userId] }),

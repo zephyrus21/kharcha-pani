@@ -4,6 +4,7 @@ import { BarChart } from "@/components/bar-chart";
 import { BudgetList } from "@/components/budget-list";
 import { ExpenseDays } from "@/components/expense-days";
 import { ExpenseRow } from "@/components/expense-row";
+import { SearchBox, SearchResults } from "@/components/expense-search";
 import { InsightsFilters } from "@/components/insights-filters";
 import { budgetUse, findCategory, toOwnCategories } from "@/lib/categories";
 import { getOwnDetails } from "@/lib/accounts";
@@ -60,6 +61,9 @@ export default async function InsightsPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
+  const search = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
+  if (search !== "") return <SearchResults userId={user.id} search={search} />;
+
   const period = parsePeriod(params, todayIST());
   const month = period.from.slice(0, 7);
   const [spending, groups, categories, { monthlyBudgetPaise }] = await Promise.all([
@@ -96,6 +100,7 @@ export default async function InsightsPage({
   return (
     <main className="group page flex flex-1 flex-col gap-4 px-5 pt-2 pb-30">
       <h1 className="sr-only">Insights</h1>
+      <SearchBox />
       <InsightsFilters
         filter={filter}
         categories={categories.filter((c) => c.state === "active" || c.id === category)}

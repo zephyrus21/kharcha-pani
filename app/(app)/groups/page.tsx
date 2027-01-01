@@ -11,6 +11,30 @@ const FILTERS = [
   { id: "owed", label: "Owes me", href: "/groups?show=owed" },
 ] as const;
 
+type Group = Awaited<ReturnType<typeof listGroups>>[number];
+
+function GroupRow({ group: g }: { group: Group }) {
+  return (
+    <Link href={`/groups/${g.id}`} className="row">
+      <span aria-hidden="true" className="icon">
+        {[...g.name][0].toUpperCase()}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate">{g.name}</span>
+        <small>{memberLabel(g.memberCount)}</small>
+      </span>
+      {g.netPaise === 0 ? (
+        <small>settled</small>
+      ) : (
+        <span className={`text-right ${g.netPaise < 0 ? "text-owe" : "text-owed"}`}>
+          <span className="block text-[14.5px] font-medium">{g.netPaise < 0 ? "you owe" : "owes you"}</span>{" "}
+          <b>{formatPaise(Math.abs(g.netPaise))}</b>
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export default async function GroupsPage({
   searchParams,
 }: {
@@ -20,7 +44,10 @@ export default async function GroupsPage({
   const { show } = await searchParams;
   const filter = show === "owe" || show === "owed" ? show : "all";
   const groups = await listGroups(user.id);
-  const visible = groups.filter((g) =>
+  // A hidden group comes back by itself while there is money between me and the others.
+  const isHidden = (g: Group) => g.hidden && g.netPaise === 0;
+  const hidden = filter === "all" ? groups.filter(isHidden) : [];
+  const visible = groups.filter((g) => !isHidden(g)).filter((g) =>
     filter === "owe" ? g.netPaise < 0 : filter === "owed" ? g.netPaise > 0 : true,
   );
   const total = visible.reduce((acc, g) => acc + g.netPaise, 0);
@@ -83,27 +110,21 @@ export default async function GroupsPage({
             ) : (
               <div className="glass pane flex flex-col">
                 {visible.map((g) => (
-                  <Link key={g.id} href={`/groups/${g.id}`} className="row">
-                    <span aria-hidden="true" className="icon">
-                      {[...g.name][0].toUpperCase()}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate">{g.name}</span>
-                      <small>{memberLabel(g.memberCount)}</small>
-                    </span>
-                    {g.netPaise === 0 ? (
-                      <small>settled</small>
-                    ) : (
-                      <span className={`text-right ${g.netPaise < 0 ? "text-owe" : "text-owed"}`}>
-                        <span className="block text-[14.5px] font-medium">{g.netPaise < 0 ? "you owe" : "owes you"}</span>{" "}
-                        <b>{formatPaise(Math.abs(g.netPaise))}</b>
-                      </span>
-                    )}
-                  </Link>
+                  <GroupRow key={g.id} group={g} />
                 ))}
               </div>
             )}
           </section>
+          {hidden.length > 0 && (
+            <details>
+              <summary className="min-h-11 cursor-pointer content-center px-1 font-semibold">Hidden groups ({hidden.length})</summary>
+              <div className="glass pane mt-1 flex flex-col">
+                {hidden.map((g) => (
+                  <GroupRow key={g.id} group={g} />
+                ))}
+              </div>
+            </details>
+          )}
           <Link href="/groups/new" className="btn">
             New group
           </Link>

@@ -3,8 +3,9 @@
 import { redirect } from "next/navigation";
 import { CredentialsSignin } from "next-auth";
 import { signIn } from "@/auth";
-import { createAccount } from "@/lib/accounts";
+import { changePassword, createAccount } from "@/lib/accounts";
 import { safeNext } from "@/lib/invite";
+import { requireUser } from "@/lib/session";
 
 const WRONG = "Wrong phone number or password.";
 
@@ -40,4 +41,14 @@ export async function signupAction(prev: AuthState, form: FormData): Promise<Aut
   const failed = await signInWithPassword(phone, password);
   if (failed) return { ...failed, attempt: (prev.attempt ?? 0) + 1 };
   redirect(safeNext(form.get("next")));
+}
+
+export async function changePasswordAction(prev: AuthState, form: FormData): Promise<AuthState> {
+  const user = await requireUser();
+  const password = text(form.get("password"));
+  const changed = await changePassword(user.id, text(form.get("current")), password);
+  if (!changed.ok) return { error: changed.error, attempt: (prev.attempt ?? 0) + 1 };
+  // Every login has just ended, this one included.
+  const failed = await signInWithPassword(changed.phone, password);
+  redirect(failed ? "/login" : "/profile?password=changed");
 }

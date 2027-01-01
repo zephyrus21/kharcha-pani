@@ -28,7 +28,7 @@ export async function NewExpense({ group, sheet }: { group?: string | string[]; 
       id={null}
       today={today}
       currentUserId={user.id}
-      groups={groups}
+      groups={groups.filter((g) => !g.hidden || g.id === preselectGroupId)}
       categories={categories}
       past={[...past]}
       preselectGroupId={preselectGroupId}

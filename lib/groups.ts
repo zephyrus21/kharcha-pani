@@ -77,6 +77,7 @@ export async function listGroups(userId: string) {
     .select({
       id: groups.id,
       name: groups.name,
+      hidden: groupMembers.hidden,
       memberCount,
       netPaise: sql<number>`(coalesce(${paid.paidPaise}, 0) + coalesce(${sent.sentPaise}, 0) - coalesce(${owed.owedPaise}, 0) - coalesce(${received.receivedPaise}, 0))`.mapWith(Number),
     })
@@ -168,6 +169,7 @@ export async function getGroup(userId: string, id: string) {
   const rows = await db
     .select({
       group: { id: groups.id, name: groups.name, createdBy: groups.createdBy, inviteToken: groups.inviteToken },
+      hidden: groupMembers.hidden,
       member: { id: users.id, name: users.name, image: users.image, upiId: users.upiId },
     })
     .from(groups)
@@ -176,7 +178,8 @@ export async function getGroup(userId: string, id: string) {
     .where(and(eq(groups.id, id), inArray(groups.id, groupIdsOf(userId))))
     .orderBy(asc(groupMembers.joinedAt), asc(groupMembers.userId));
   if (rows.length === 0) return null;
-  return { ...rows[0].group, members: rows.map((row) => row.member) };
+  const hidden = rows.some((row) => row.member.id === userId && row.hidden);
+  return { ...rows[0].group, hidden, members: rows.map((row) => row.member) };
 }
 
 // Only the creator may change the link. The WHERE clause is the check, so a direct call is covered too.
@@ -225,55 +228,70 @@ export async function joinGroup(userId: string, token: string): Promise<string |
   });
 }
 
-// Creator only, and only for someone else who is settled up. Their past expenses and payments stay.
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// Held while people leave or are removed, so the group always keeps a creator who is in it. It is taken before the
+// locks in dropMember, and as a weak lock that adding an expense doesn't wait for.
+async function lockGroup(tx: Tx, groupId: string) {
+  const [group] = await tx
+    .select({ createdBy: groups.createdBy })
+    .from(groups)
+    .where(eq(groups.id, groupId))
+    .for("no key update");
+  return group;
+}
+
+// Ends a membership when the person is settled up. Their past expenses and payments stay.
 // Repeating expenses with them are locked first, then the membership: the same order as everywhere else. An expense
 // being added at the same moment then waits, and fails (see allMembers).
+async function dropMember(tx: Tx, groupId: string, memberId: string, today: string): Promise<boolean> {
+  const membership = and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, memberId));
+  const rules = and(
+    eq(recurringExpenses.groupId, groupId),
+    or(
+      eq(recurringExpenses.paidBy, memberId),
+      inArray(
+        recurringExpenses.id,
+        tx.select({ id: recurringSplits.recurringId }).from(recurringSplits).where(eq(recurringSplits.userId, memberId)),
+      ),
+    ),
+  );
+  const theirs = await tx
+    .select({ id: recurringExpenses.id })
+    .from(recurringExpenses)
+    .where(rules)
+    .orderBy(asc(recurringExpenses.id))
+    .for("update");
+  // What is already due counts towards their balance, even if the daily job has not run yet.
+  if (recurringEnabled()) for (const rule of theirs) await createDue(tx, rule.id, today);
+  const locked = await tx.select({ userId: groupMembers.userId }).from(groupMembers).where(membership).for("update");
+  if (locked.length === 0) return false;
+
+  const [{ net }] = await tx
+    .select({
+      net: sql<number>`(
+        (select coalesce(sum(amount_paise), 0) from expense where group_id = ${groupId} and paid_by = ${memberId})
+        + (select coalesce(sum(amount_paise), 0) from settlement where group_id = ${groupId} and from_user = ${memberId})
+        - (select coalesce(sum(s.share_paise), 0) from expense_split s join expense e on e.id = s.expense_id
+           where e.group_id = ${groupId} and s.user_id = ${memberId})
+        - (select coalesce(sum(amount_paise), 0) from settlement where group_id = ${groupId} and to_user = ${memberId})
+      )`.mapWith(Number),
+    })
+    .from(groups)
+    .where(eq(groups.id, groupId));
+  if (net !== 0) return false;
+
+  await tx.delete(groupMembers).where(membership);
+  await tx.update(recurringExpenses).set({ paused: true }).where(rules);
+  return true;
+}
+
+// Creator only, and only for someone else who is settled up.
 export async function removeMember(userId: string, groupId: string, memberId: string, today: string): Promise<boolean> {
   if (!isUuid(groupId) || memberId === userId) return false;
   return db.transaction(async (tx) => {
-    const membership = and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, memberId));
-    const [group] = await tx
-      .select({ id: groups.id })
-      .from(groups)
-      .where(and(eq(groups.id, groupId), eq(groups.createdBy, userId)));
-    if (!group) return false;
-    const rules = and(
-      eq(recurringExpenses.groupId, groupId),
-      or(
-        eq(recurringExpenses.paidBy, memberId),
-        inArray(
-          recurringExpenses.id,
-          tx.select({ id: recurringSplits.recurringId }).from(recurringSplits).where(eq(recurringSplits.userId, memberId)),
-        ),
-      ),
-    );
-    const theirs = await tx
-      .select({ id: recurringExpenses.id })
-      .from(recurringExpenses)
-      .where(rules)
-      .orderBy(asc(recurringExpenses.id))
-      .for("update");
-    // What is already due counts towards their balance, even if the daily job has not run yet.
-    if (recurringEnabled()) for (const rule of theirs) await createDue(tx, rule.id, today);
-    const locked = await tx.select({ userId: groupMembers.userId }).from(groupMembers).where(membership).for("update");
-    if (locked.length === 0) return false;
-
-    const [{ net }] = await tx
-      .select({
-        net: sql<number>`(
-          (select coalesce(sum(amount_paise), 0) from expense where group_id = ${groupId} and paid_by = ${memberId})
-          + (select coalesce(sum(amount_paise), 0) from settlement where group_id = ${groupId} and from_user = ${memberId})
-          - (select coalesce(sum(s.share_paise), 0) from expense_split s join expense e on e.id = s.expense_id
-             where e.group_id = ${groupId} and s.user_id = ${memberId})
-          - (select coalesce(sum(amount_paise), 0) from settlement where group_id = ${groupId} and to_user = ${memberId})
-        )`.mapWith(Number),
-      })
-      .from(groups)
-      .where(eq(groups.id, groupId));
-    if (net !== 0) return false;
-
-    await tx.delete(groupMembers).where(membership);
-    await tx.update(recurringExpenses).set({ paused: true }).where(rules);
+    const group = await lockGroup(tx, groupId);
+    if (group?.createdBy !== userId || !(await dropMember(tx, groupId, memberId, today))) return false;
     // They may still have the old link, so a link that is on is replaced.
     await tx
       .update(groups)
@@ -283,19 +301,48 @@ export async function removeMember(userId: string, groupId: string, memberId: st
   });
 }
 
+// For anyone who is settled up. When the creator leaves, whoever has been in the group longest takes over.
+export async function leaveGroup(userId: string, groupId: string, today: string): Promise<boolean> {
+  if (!isUuid(groupId)) return false;
+  return db.transaction(async (tx) => {
+    const group = await lockGroup(tx, groupId);
+    if (!group || !(await dropMember(tx, groupId, userId, today))) return false;
+    const [next] = await tx
+      .select({ id: groupMembers.userId })
+      .from(groupMembers)
+      .where(eq(groupMembers.groupId, groupId))
+      .orderBy(asc(groupMembers.joinedAt), asc(groupMembers.userId))
+      .limit(1);
+    // With nobody left the link is turned off, so nobody can join an empty group.
+    if (!next) await tx.update(groups).set({ inviteToken: null }).where(eq(groups.id, groupId));
+    else if (group.createdBy === userId) await tx.update(groups).set({ createdBy: next.id }).where(eq(groups.id, groupId));
+    return true;
+  });
+}
+
+// Only changes my own list.
+export async function setHidden(userId: string, groupId: string, hidden: boolean): Promise<void> {
+  if (!isUuid(groupId)) return;
+  await db
+    .update(groupMembers)
+    .set({ hidden })
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)));
+}
+
 // Every group I am in, with its members, for the expense form's "Add to" and "Paid by" fields.
 export async function listGroupOptions(userId: string) {
   const rows = await db
-    .select({ id: groups.id, name: groups.name, member: { id: users.id, label: users.name } })
+    .select({ id: groups.id, name: groups.name, hidden: groupMembers.hidden, member: { id: users.id, label: users.name } })
     .from(groups)
     .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
     .innerJoin(users, eq(users.id, groupMembers.userId))
     .where(inArray(groups.id, groupIdsOf(userId)))
     .orderBy(desc(groups.createdAt), asc(groups.id), asc(groupMembers.joinedAt), asc(groupMembers.userId));
-  const options = new Map<string, { id: string; name: string; members: { id: string; label: string }[] }>();
-  for (const { id, name, member } of rows) {
-    const option = options.get(id) ?? { id, name, members: [] };
+  const options = new Map<string, { id: string; name: string; hidden: boolean; members: { id: string; label: string }[] }>();
+  for (const { id, name, hidden, member } of rows) {
+    const option = options.get(id) ?? { id, name, hidden: false, members: [] };
     option.members.push(member);
+    if (member.id === userId) option.hidden = hidden;
     options.set(id, option);
   }
   return [...options.values()];

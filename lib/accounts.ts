@@ -115,7 +115,7 @@ export async function checkLogin(phone: unknown, password: unknown): Promise<Log
   });
 }
 
-// For the owner's reset script. Clears the lock and ends every login. Returns false for an unknown number.
+// For the owner's reset script and changePassword. Clears the lock and ends every login. Returns false for an unknown number.
 export async function resetPassword(phone: unknown, password: string): Promise<boolean> {
   const normalized = parsePhone(phone);
   if (!normalized || !isValidPassword(password)) return false;
@@ -131,6 +131,24 @@ export async function resetPassword(phone: unknown, password: string): Promise<b
     .where(eq(users.phone, normalized))
     .returning({ id: users.id });
   return updated.length > 0;
+}
+
+// For the signed-in person. Ends every login, so the caller logs this device in again.
+// Wrong tries count towards the same lock as logging in.
+export async function changePassword(
+  userId: string,
+  current: unknown,
+  next: unknown,
+): Promise<{ ok: true; phone: string } | { ok: false; error: string }> {
+  const { phone } = await getOwnDetails(userId);
+  if (!isValidPassword(next))
+    return { ok: false, error: `New password must be ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.` };
+  if (isEasyPassword(next, phone)) return { ok: false, error: "That password is too easy to guess. Choose another." };
+  if (next === current) return { ok: false, error: "The new password is the same as the current one." };
+  if (!(await checkLogin(phone, current)))
+    return { ok: false, error: "That isn't your current password. After 5 wrong tries, wait 15 minutes." };
+  await resetPassword(phone, next);
+  return { ok: true, phone };
 }
 
 type Token = { sub?: string; loginAt?: unknown; version?: unknown };

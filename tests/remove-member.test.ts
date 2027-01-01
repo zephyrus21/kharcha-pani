@@ -4,7 +4,7 @@ import { eq, inArray } from "drizzle-orm";
 import { db } from "../db/index.ts";
 import { groups, recurringExpenses, users } from "../db/schema.ts";
 import { createGroupExpense, deleteGroupExpense, getMonth, updateGroupExpense } from "../lib/expenses.ts";
-import { createGroup, getGroup, getGroupLedger, getInvite, joinGroup, removeMember, setInvite } from "../lib/groups.ts";
+import { createGroup, getGroup, getGroupLedger, getInvite, joinGroup, leaveGroup, listGroupOptions, listGroups, removeMember, setHidden, setInvite } from "../lib/groups.ts";
 import { getSpending } from "../lib/insights.ts";
 import { createDue, createRecurring, setRecurringPaused } from "../lib/recurring.ts";
 import { createSettlement, deleteSettlement } from "../lib/settlements.ts";
@@ -184,4 +184,64 @@ test("deleting an expense while its people change never touches a removed person
     const net = (await getGroupLedger(creator, group))!.net.find((n) => n.userId === friend)?.paise ?? 0;
     assert.ok(isMember || net === 0);
   }
+});
+
+const creatorOf = async (id: string) => (await db.select().from(groups).where(eq(groups.id, id)))[0].createdBy;
+
+test("anyone who is settled up can leave, and the invite link stays the same", async () => {
+  const { creator, friend, third, group, token } = await setup();
+  await createGroupExpense(creator, group, dinner(creator, [creator, friend]));
+  assert.equal(await leaveGroup(friend, group, TODAY), false);
+  assert.equal(await leaveGroup(creator, group, TODAY), false, "someone who is owed can't leave either");
+  assert.equal(await leaveGroup(third, group, TODAY), true);
+  assert.equal(await leaveGroup(third, group, TODAY), false);
+  assert.equal(await getGroup(third, group), null);
+  assert.equal(await tokenOf(group), token);
+  assert.equal(await creatorOf(group), creator);
+  assert.equal(await leaveGroup(friend, "nope", TODAY), false);
+  assert.equal(await leaveGroup(crypto.randomUUID(), group, TODAY), false);
+});
+
+test("when the creator leaves, the longest-standing member takes over, and the last one out turns off the link", async () => {
+  const { creator, friend, third, group } = await setup();
+  assert.equal(await leaveGroup(creator, group, TODAY), true);
+  assert.equal(await creatorOf(group), friend);
+  assert.equal(await removeMember(creator, group, third, TODAY), false);
+  assert.equal(await removeMember(friend, group, third, TODAY), true);
+  assert.equal(await leaveGroup(friend, group, TODAY), true);
+  assert.equal(await tokenOf(group), null);
+});
+
+test("leaving pauses repeating expenses with that person", async () => {
+  const { creator, friend, group } = await setup();
+  const made = await createRecurring(creator, group, dinner(creator, [creator, friend]), { frequency: "monthly", date: "2030-01-01", endDate: null }, TODAY);
+  assert.ok(made.ok);
+  assert.equal(await leaveGroup(friend, group, TODAY), true);
+  assert.equal((await db.select().from(recurringExpenses).where(eq(recurringExpenses.id, made.id)))[0].paused, true);
+});
+
+test("people leaving, being removed and adding expenses at the same moment never break the group", async () => {
+  for (let i = 0; i < 8; i++) {
+    const { creator, friend, third, group } = await setup();
+    const [added] = await Promise.all([
+      createGroupExpense(third, group, dinner(third, [third, friend])),
+      leaveGroup(creator, group, TODAY),
+      leaveGroup(friend, group, TODAY),
+      removeMember(creator, group, friend, TODAY),
+    ]);
+    const left = (await getGroup(third, group))!.members.map((m) => m.id);
+    assert.ok(left.includes(await creatorOf(group)), "the creator is still in the group");
+    assert.equal(added !== null, left.includes(friend), "a person with a balance is still in the group");
+  }
+});
+
+test("hiding a group changes only my own list", async () => {
+  const { creator, friend, group } = await setup();
+  const hidden = async (who: string) => [(await listGroups(who))[0].hidden, (await listGroupOptions(who))[0].hidden, (await getGroup(who, group))!.hidden];
+  await setHidden(friend, group, true);
+  assert.deepEqual([await hidden(friend), await hidden(creator)], [[true, true, true], [false, false, false]]);
+  await setHidden(friend, group, false);
+  assert.deepEqual(await hidden(friend), [false, false, false]);
+  await setHidden(crypto.randomUUID(), group, true);
+  assert.deepEqual(await hidden(creator), [false, false, false]);
 });

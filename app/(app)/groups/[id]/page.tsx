@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Amount } from "@/components/amount";
+import { GroupSpending } from "@/components/group-spending";
+import { totalsBy } from "@/lib/balances";
 import { findCategory } from "@/lib/categories";
 import { dayLabel } from "@/lib/dates";
 import { getGroup, getGroupLedger, memberLabel } from "@/lib/groups";
@@ -31,6 +33,14 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   const isMember = (userId: string) => group.members.some((m) => m.id === userId);
   const myNet = ledger.net.find((n) => n.userId === user.id)?.paise ?? 0;
   const origin = await requestOrigin();
+
+  const spent = ledger.items.map((item) => ({
+    paise: item.amountPaise,
+    paidBy: item.paidBy,
+    category: findCategory(categories, item.category),
+  }));
+  // By name, because two people can each have made a category called the same.
+  const nameKey = (row: (typeof spent)[number]) => row.category.label.toLowerCase();
 
   // Expenses and payments share one list, newest date first, then newest created first.
   type Entry =
@@ -147,6 +157,17 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
             })}
           </ul>
         </section>
+      )}
+
+      {spent.length > 0 && (
+        <GroupSpending
+          totalPaise={spent.reduce((sum, row) => sum + row.paise, 0)}
+          paid={totalsBy(spent, (row) => row.paidBy).map((row) => ({ ...row, label: nameOf(row.key) }))}
+          spentOn={totalsBy(spent, nameKey).map((row) => {
+            const { label, emoji } = spent.find((s) => nameKey(s) === row.key)!.category;
+            return { ...row, label, emoji };
+          })}
+        />
       )}
 
       <section aria-labelledby="activity-heading" className="flex flex-col gap-3 pt-1">

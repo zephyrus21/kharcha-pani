@@ -16,10 +16,11 @@ async function logout() {
   await signOut({ redirectTo: "/login" });
 }
 
-export default async function ProfilePage() {
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ password?: string | string[] }> }) {
   const user = await requireUser();
   // Only the signed-in user's own number, and only here.
   const { phone, upiId, monthlyBudgetPaise } = await getOwnDetails(user.id);
+  const passwordChanged = (await searchParams).password === "changed";
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   return (
     <main className="page flex flex-1 flex-col gap-4 px-5 pt-2 pb-30">
@@ -31,6 +32,11 @@ export default async function ProfilePage() {
           <p className="truncate text-sm text-muted">{phone.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2")}</p>
         </div>
       </div>
+      {passwordChanged && (
+        <p role="status" className="px-1 font-medium text-owed">
+          Password changed. Your other devices are signed out.
+        </p>
+      )}
       <BudgetForm saved={monthlyBudgetPaise === null ? "" : paiseToRupeeString(monthlyBudgetPaise).replace(/\.00$/, "")} />
       <Link href="/categories" className="btn btn-quiet">
         Categories and their budgets
@@ -45,6 +51,9 @@ export default async function ProfilePage() {
           Repeating expenses
         </Link>
       )}
+      <Link href="/profile/password" className="btn btn-quiet">
+        Change password
+      </Link>
       <form action={logout}>
         <button
           type="submit"

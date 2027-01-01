@@ -40,3 +40,10 @@ export function simplifyDebts(
   }
   return payments;
 }
+
+// Adds up rows with the same key, biggest total first. Equal totals keep the order they came in.
+export function totalsBy<T extends { paise: number }>(rows: T[], keyOf: (row: T) => string): { key: string; paise: number }[] {
+  const totals = new Map<string, number>();
+  for (const row of rows) totals.set(keyOf(row), (totals.get(keyOf(row)) ?? 0) + row.paise);
+  return [...totals].map(([key, paise]) => ({ key, paise })).sort((a, b) => b.paise - a.paise);
+}

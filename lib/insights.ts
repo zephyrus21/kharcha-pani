@@ -1,9 +1,11 @@
-import { and, desc, eq, gte, lte, ne } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, lte, ne, or, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "../db/index.ts";
-import { expenseSplits, expenses, groups } from "../db/schema.ts";
+import { expenseSplits, expenses, groups, users } from "../db/schema.ts";
 import type { Category } from "./categories.ts";
 import { isDate, shiftMonth } from "./dates.ts";
 import { canOpen } from "./expenses.ts";
+import { parseRupees } from "./money.ts";
 
 const DAY = 86_400_000;
 
@@ -70,6 +72,12 @@ export type Spend = {
 // The user's own share of every expense between two dates, both included.
 // ponytail: rows are added up in memory; move the sums into SQL if someone has tens of thousands.
 export async function getSpending(userId: string, from: string, to: string): Promise<Spend[]> {
+  return spending(userId, and(gte(expenses.spentOn, from), lte(expenses.spentOn, to)));
+}
+
+const payer = alias(users, "payer");
+
+function spending(userId: string, where: SQL | undefined) {
   return db
     .select({
       id: expenses.id,
@@ -83,16 +91,34 @@ export async function getSpending(userId: string, from: string, to: string): Pro
     })
     .from(expenseSplits)
     .innerJoin(expenses, eq(expenses.id, expenseSplits.expenseId))
+    .innerJoin(payer, eq(payer.id, expenses.paidBy))
     .leftJoin(groups, eq(groups.id, expenses.groupId))
-    .where(
-      and(
-        eq(expenseSplits.userId, userId),
-        ne(expenseSplits.sharePaise, 0),
-        gte(expenses.spentOn, from),
-        lte(expenses.spentOn, to),
-      ),
-    )
-    .orderBy(desc(expenses.spentOn), desc(expenses.createdAt));
+    .where(and(eq(expenseSplits.userId, userId), ne(expenseSplits.sharePaise, 0), where))
+    .orderBy(desc(expenses.spentOn), desc(expenses.createdAt))
+    .$dynamic();
+}
+
+export const MAX_FOUND = 100;
+
+// My expenses from any time where every word is in the note, category, group or payer's name, or is the amount.
+// Returns one more than MAX_FOUND when there are more.
+export async function searchSpending(userId: string, text: string, categories: Category[]): Promise<Spend[]> {
+  const words = text.toLowerCase().split(/[\s₹]+/).filter(Boolean).slice(0, 10);
+  if (words.length === 0) return [];
+  const matches = words.map((word) => {
+    // % and _ mean "anything" to the database, so they are marked as plain characters.
+    const like = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+    const named = categories.filter((c) => c.label.toLowerCase().includes(word)).map((c) => c.id);
+    const paise = parseRupees(word);
+    return or(
+      ilike(expenses.description, like),
+      ilike(groups.name, like),
+      ilike(payer.name, like),
+      named.length > 0 ? inArray(expenses.category, named) : undefined,
+      paise === null ? undefined : or(eq(expenses.amountPaise, paise), eq(expenseSplits.sharePaise, paise)),
+    );
+  });
+  return spending(userId, and(...matches)).limit(MAX_FOUND + 1);
 }
 
 const sum = (rows: Spend[]) => rows.reduce((total, row) => total + row.sharePaise, 0);

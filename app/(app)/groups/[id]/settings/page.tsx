@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { removeMemberAction, setInviteAction } from "@/app/actions/groups";
+import { leaveGroupAction, removeMemberAction, setHiddenAction, setInviteAction } from "@/app/actions/groups";
 import { ActionForm } from "@/components/action-form";
 import { Avatar } from "@/components/avatar";
 import { CopyButton } from "@/components/copy-button";
@@ -25,6 +25,10 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
   if (!group || !ledger) notFound();
   const isCreator = group.createdBy === user.id;
   const netOf = (userId: string) => ledger.net.find((n) => n.userId === userId)?.paise ?? 0;
+
+  const myNet = netOf(user.id);
+  // Members are listed by when they joined, so this is who takes over from a creator who leaves.
+  const heir = group.members.find((m) => m.id !== user.id);
 
   let link: string | null = null;
   if (group.inviteToken) {
@@ -123,6 +127,35 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
         </ul>
         {isCreator && group.members.some((m) => m.id !== user.id && netOf(m.id) !== 0) && (
           <p className="px-1 text-sm text-muted">You can remove someone once they are settled up.</p>
+        )}
+      </section>
+
+      <section aria-label="Leave or hide" className="flex flex-col gap-3">
+        {myNet !== 0 && (
+          <p className="px-1 text-sm text-muted">
+            {myNet < 0 ? `You owe ${formatPaise(-myNet)}` : `You are owed ${formatPaise(myNet)}`} here. You can leave
+            {group.hidden ? "" : " or hide"} this group once you are settled up.
+          </p>
+        )}
+        {(group.hidden || myNet === 0) && (
+          <ActionForm
+            action={setHiddenAction.bind(null, id, !group.hidden)}
+            label={group.hidden ? "Show in my groups again" : "Hide from my groups"}
+            className={secondaryClass}
+          />
+        )}
+        {myNet === 0 && (
+          <ActionForm
+            action={leaveGroupAction.bind(null, id)}
+            label="Leave group"
+            pendingLabel="Leaving…"
+            confirmMessage={`Leave ${group.name}? ${
+              heir
+                ? `You will no longer see it, and need the invite link to come back.${isCreator ? ` ${heir.name} will manage the group.` : ""}`
+                : "You are the only member, so nobody will be able to open it again."
+            } Past expenses still count in your spending.`}
+            className={dangerClass}
+          />
         )}
       </section>
     </main>

@@ -56,6 +56,7 @@ Nothing else is needed for sign-in. There is no OAuth client and no SMS.
 - **Sign up** at `/signup` with a name, an Indian mobile number and a password (8 to 128 characters). Signing up logs you in. A number is stored as `+91` followed by 10 digits, so `98765 43210`, `09876543210` and `+91 98765-43210` are the same account.
 - **The number is not verified.** Nobody receives a text, so anyone with the link can sign up with any mobile number they type. That is accepted for a personal app; do not treat the number as proof of identity.
 - **Guessing protection:** five wrong passwords in a row lock that account for 15 minutes. The message is always "Wrong phone number or password.", so it does not reveal whether a number has an account.
+- **Change password:** Profile > **Change password**. It asks for the current one, and signs out every other device. Wrong tries count towards the same lock as logging in.
 - **Forgotten password:** there is no self-service reset without SMS. Run the command below yourself; it prints a new 12-character password once, which you pass on.
 
 ```bash
@@ -118,6 +119,9 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 - **Joining:** opening a link never joins anyone. The person signs in if needed, then taps **Join group**. Joining twice is harmless.
 - **Turn off or replace the link** (creator only) from the settings. The old link stops working straight away, including on a join page that is already open. Use **New link** or **Create link** to make a fresh one.
 - **Remove someone** (creator only) from the settings, once they are settled up. They lose access, the invite link is replaced, and repeating expenses with them are paused. Past expenses and payments stay under their name but are locked; invite the person back to change one.
+- **Group spent** on the group's screen opens to show who paid how much and what it was spent on. It counts full amounts, and leaves out payments between people.
+- **Leave a group** from its settings, once you are settled up. Repeating expenses with you are paused, and the invite link stays the same. If the creator leaves, whoever has been in the group longest takes over. When the last person leaves, the link is turned off.
+- **Hide a group** from its settings, once you are settled up. It moves to **Hidden groups** at the bottom of your list and out of **Add to**; nobody else notices. If you owe or are owed money there again, it returns to your list until that is settled.
 - Links are random 32-byte tokens, stored in the `group.invite_token` column. Non-members see a group as not found.
 
 ## 9. Splits, balances and spare paise
@@ -171,6 +175,7 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 ## 15. Insights
 
 - The Insights tab shows where your money goes: the total, spending over time, categories, the usual day of the week and the five biggest expenses. Group expenses count only your share.
+- **Search** at the top looks through every month by note, category, group, who paid, or exact amount, whatever the filters are. Payments between people are not searched.
 - Filter by time, by personal or one group, and by category. The filters are in the address, so Back and a refresh keep them.
 - A period that is still running is compared with the same days of the one before it. The weekday chart leaves out rent and bills, and needs at least 14 days.
 

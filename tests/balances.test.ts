@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { netBalances, simplifyDebts } from "../lib/balances.ts";
+import { netBalances, simplifyDebts, totalsBy } from "../lib/balances.ts";
 
 function mulberry32(seed: number) {
   let s = seed;
@@ -121,4 +121,19 @@ test("simplifyDebts settles 200 seeded random cases in at most n-1 positive paym
     }
     for (const [userId, paise] of remaining) assert.equal(paise, 0, `case ${i} ${userId}`);
   }
+});
+
+test("totalsBy adds up each key, biggest first", () => {
+  const rows = [
+    { who: "a", paise: 100 },
+    { who: "b", paise: 250 },
+    { who: "a", paise: 200 },
+    { who: "c", paise: 250 },
+  ];
+  assert.deepEqual(totalsBy(rows, (row) => row.who), [
+    { key: "a", paise: 300 },
+    { key: "b", paise: 250 },
+    { key: "c", paise: 250 },
+  ]);
+  assert.deepEqual(totalsBy([], () => "a"), []);
 });
