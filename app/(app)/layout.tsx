@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
 import { BottomNav } from "@/components/bottom-nav";
 import { SheetSlot } from "@/components/sheet";
+import { VoiceButton } from "@/components/voice-button";
+import { voiceEnabled } from "@/lib/flags";
 
 export default function AppLayout({ children, sheet }: { children: ReactNode; sheet: ReactNode }) {
   return (
@@ -10,6 +12,7 @@ export default function AppLayout({ children, sheet }: { children: ReactNode; sh
         <AppHeader />
         {children}
       </div>
+      {voiceEnabled() && <VoiceButton />}
       <SheetSlot>{sheet}</SheetSlot>
       <BottomNav />
     </div>

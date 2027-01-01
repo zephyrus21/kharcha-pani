@@ -349,11 +349,46 @@ body {
   }
   /* --edge is the gap under a sheet; the bar sits 10px above it. Just clear of the iPhone's home line. */
   .dock,
+  .talk,
   .sheet {
     --edge: max(6px, calc(env(safe-area-inset-bottom) - 18px));
   }
   .dock {
     padding-bottom: calc(var(--edge) + 10px);
+  }
+  /* The microphone, just above the bar. */
+  .talk {
+    padding-bottom: calc(var(--edge) + 96px);
+  }
+  /* Two waves that rise with the voice. --level goes from 0 to 1. Only transforms move. */
+  .sea {
+    position: absolute;
+    inset: auto 0 0;
+    height: 330px;
+    translate: 0 calc(190px - var(--level, 0) * 130px);
+    transition: translate 0.12s linear;
+  }
+  .sea-busy {
+    --level: 0.6 !important;
+    transition-duration: 0.8s;
+  }
+  .sea > div {
+    position: absolute;
+    inset: 0 -120px 0 0;
+    background: var(--color-water);
+    opacity: 0.55;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='400'%3E%3Cpath d='M0 14C20 0 40 0 60 14S100 28 120 14V400H0Z'/%3E%3C/svg%3E") 0 0 / 120px 400px repeat-x;
+    animation: sea 2.6s linear infinite;
+  }
+  .sea > div + div {
+    top: 16px;
+    animation-duration: 1.9s;
+    animation-direction: reverse;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sea > div {
+      animation: none;
+    }
   }
   /* Real blur is slow on phones, so only the bar and the strip behind it have it. */
   .dock::before {
@@ -545,6 +580,11 @@ body {
 @keyframes grow-y {
   from {
     scale: 1 0;
+  }
+}
+@keyframes sea {
+  to {
+    transform: translateX(-120px);
   }
 }
 @keyframes grow-x {

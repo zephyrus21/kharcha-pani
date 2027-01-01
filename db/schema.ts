@@ -77,6 +77,15 @@ export const income = pgTable(
   ],
 );
 
+// How many voice clips someone sent on the last day they used it. Each one costs money, so there is a daily limit.
+export const voiceUse = pgTable("voice_use", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  day: date("day", { mode: "string" }).notNull(),
+  clips: integer("clips").notNull(),
+});
+
 export const groups = pgTable("group", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),

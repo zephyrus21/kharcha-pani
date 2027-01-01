@@ -92,6 +92,13 @@
       "when": 1798781678324,
       "tag": "0012_add_income",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798803073900,
+      "tag": "0013_add_voice_use",
+      "breakpoints": true
     }
   ]
 }

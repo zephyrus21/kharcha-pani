@@ -29,12 +29,16 @@ function useRest() {
   }, []);
 }
 
-// Only the four tabs show the name; other screens get a little space. Segments rather than the address,
-// because an open sheet changes the address but not the screen beneath it.
+// Segments rather than the address, because an open sheet changes the address but not the screen beneath it.
+export function useOnTab() {
+  return TABS.includes(useSelectedLayoutSegments().filter((s) => !s.startsWith("(")).join("/"));
+}
+
+// Only the four tabs show the name; other screens get a little space.
 export function AppHeader() {
   useRest();
-  const screen = useSelectedLayoutSegments().filter((s) => !s.startsWith("(")).join("/");
-  if (!TABS.includes(screen)) return <div className="h-4 shrink-0" />;
+  const onTab = useOnTab();
+  if (!onTab) return <div className="h-4 shrink-0" />;
   return (
     <header className="flex h-11 shrink-0 items-end justify-center">
       <p className="relative text-[26px] leading-9 font-extrabold tracking-tight">

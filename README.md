@@ -72,6 +72,7 @@ The reset also clears any lock and signs that account out on every device. Other
 | `DATABASE_URL` | Postgres connection string |
 | `AUTH_SECRET` | Auth.js session secret |
 | `CRON_SECRET` | Bearer secret that lets the daily recurring-expenses job run (see section 12) |
+| `ELEVENLABS_API_KEY`, `ANTHROPIC_API_KEY` | Turn on adding by voice (see section 20). Leave either out to hide the button |
 | `RECURRING_ENABLED` | `true` turns on repeating expenses and their daily job. Anything else, or leaving it out, keeps them off |
 
 `AUTH_URL` is not needed for local development. On Vercel, set `AUTH_URL` to your production origin if sign-in redirects to the wrong host.
@@ -209,3 +210,12 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 - Tap **+** and type a line such as `250 chai` or `auto to office 120 yesterday`, or say it with the mic on your keyboard. It fills in the amount, category, note and date below. Correct anything, then **Save expense**.
 - It reads one expense in English, by fixed rules in `lib/quick-add.ts`, on your phone and without AI. A price marked with ₹ or rs wins; otherwise the biggest number is the price.
 - A note you used this month or last month gets the same category again. After that it looks for a category's name, then common words, then uses Other.
+
+## 20. Adding by voice
+
+- Tap the microphone above the bar, say what you spent in English, Hindi or Hinglish, then tap **Done**. Several at once is fine: `Chai 250 and auto 120 yesterday`. A clip can be up to 60 seconds.
+- Clear expenses are saved straight away, with **Edit** and **Undo**. It asks when the amount is missing or more than one group fits, and never guesses an amount.
+- No group or person means personal. A named group means you paid and everyone shares equally, unless you say otherwise: `Dinner 1800 in Flat, Ravi paid`. Naming only a person uses the group you share with them.
+- It needs two keys: `ELEVENLABS_API_KEY` from elevenlabs.io (Speech to Text access is enough) and `ANTHROPIC_API_KEY` from platform.claude.com. Add both to `.env.local` and to Vercel. Both services charge for use, and each person can send 50 clips a day.
+- The clip and your group, member and category names go to ElevenLabs. The text and those names go to Claude. This app keeps neither the clip nor the text; what the two services keep depends on your plans with them.
+- `lib/voice-ai.ts` holds the two calls and Claude's instructions. `lib/voice.ts` checks every answer like the add form does before anything is saved.
