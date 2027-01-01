@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExpenseForm } from "@/components/expense-form";
+import { BackLink } from "@/components/leave";
 import { findCategory } from "@/lib/categories";
 import { fullDate, todayIST } from "@/lib/dates";
 import { getGroupExpense, getPersonalExpense } from "@/lib/expenses";
@@ -27,9 +27,7 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
       return (
         <main className="page flex flex-1 flex-col gap-4 px-5 pb-6">
           <header className="flex items-center gap-2 px-1">
-            <Link href={`/groups/${group.groupId}`} className="flex min-h-11 items-center pr-3 text-base font-semibold text-ink">
-              ← Back
-            </Link>
+            <BackLink fallback={`/groups/${group.groupId}`} />
             <h1 className="text-xl font-bold">Expense</h1>
           </header>
           <section className="glass flex flex-col gap-2 rounded-[34px] p-5">

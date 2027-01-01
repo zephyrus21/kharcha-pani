@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { saveRecurring } from "@/app/actions/recurring";
 import { removeExpense, saveExpense } from "@/app/actions/expenses";
 import type { Category } from "@/lib/categories";
@@ -11,6 +10,7 @@ import { formatPaise, paiseToRupeeString, parseRupees } from "@/lib/money";
 import { parseQuickAdd } from "@/lib/quick-add";
 import { repeatSummary } from "@/lib/recurring-input";
 import type { Split, SplitType } from "@/lib/split";
+import { BackLink, useLeave } from "@/components/leave";
 import { SplitFields } from "@/components/split-fields";
 
 type Initial = { amount: string; category: string; description: string; spentOn: string };
@@ -59,10 +59,18 @@ export function ExpenseForm({
 }) {
   const ruleId = schedule?.ruleId;
   const editingRule = ruleId !== undefined;
+  const back = backHref ?? (initialGroup ? `/groups/${initialGroup.groupId}` : "/");
+  const leave = useLeave(back);
   const [state, formAction, pending] = useActionState(
-    ruleId !== undefined ? saveRecurring.bind(null, ruleId) : saveExpense.bind(null, id),
+    async (prev: { error?: string }, form: FormData): Promise<{ error?: string }> => {
+      if (ruleId !== undefined) return saveRecurring(ruleId, prev, form);
+      const result = await saveExpense(id, prev, form);
+      if (result.done) leave();
+      return result;
+    },
     {},
   );
+  const [deleting, startDeleting] = useTransition();
   const [repeat, setRepeat] = useState<"" | Frequency>(schedule?.frequency ?? "");
   const [endDate, setEndDate] = useState(schedule?.endDate ?? "");
 
@@ -368,31 +376,27 @@ export function ExpenseForm({
   return (
       <main className="flex flex-1 flex-col gap-6 px-5 pb-6">
         <header className="flex items-center gap-2 px-1">
-          <Link
-            href={backHref ?? (groupId ? `/groups/${groupId}` : "/")}
-            className="flex min-h-11 items-center pr-3 text-base font-semibold text-ink"
-          >
-            ← Back
-          </Link>
+          <BackLink fallback={back} />
           <h1 className="text-xl font-bold">{title ?? (id === null ? "New expense" : "Edit expense")}</h1>
         </header>
 
         {form}
 
         {id !== null && (
-          <form
-            action={removeExpense.bind(null, id)}
-            onSubmit={(e) => {
-              if (!window.confirm("Delete this expense?")) e.preventDefault();
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={() => {
+              if (!window.confirm("Delete this expense?")) return;
+              startDeleting(async () => {
+                await removeExpense(id);
+                leave();
+              });
             }}
+            className="glass press flex min-h-13 w-full cursor-pointer items-center justify-center rounded-full text-base font-semibold text-owe transition-[scale] duration-300 ease-(--spring) disabled:opacity-60"
           >
-            <button
-              type="submit"
-              className="glass press flex min-h-13 w-full items-center justify-center rounded-full text-base font-semibold text-owe transition-[scale] duration-300 ease-(--spring)"
-            >
-              Delete expense
-            </button>
-          </form>
+            {deleting ? "Deleting…" : "Delete expense"}
+          </button>
         )}
 
         {footer}

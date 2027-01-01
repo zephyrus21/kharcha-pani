@@ -19,10 +19,13 @@ type View =
 
 // The microphone above the bar on the four tabs, and the sheet it opens.
 export function VoiceButton() {
-  const onTab = useOnTab();
+  // Leaving the tabs removes it all, so an open sheet doesn't come back with the next tab.
+  return useOnTab() ? <Microphone /> : null;
+}
+
+function Microphone() {
   const sheetOpen = useSheetOpen();
   const [open, setOpen] = useState(false);
-  if (!onTab) return null;
   return (
     <>
       {/* Room to scroll the last row out from under the button. */}
