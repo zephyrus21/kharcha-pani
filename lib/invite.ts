@@ -31,20 +31,29 @@ export function reminderMessage(input: {
   name: string;
   paise: number;
   groupName: string;
-  url: string;
+  url: string | null;
 }): string {
-  return `Hi ${input.name}, a reminder that you owe me ${formatPaise(input.paise)} in "${input.groupName}" on Kharcha Pani. See the details or settle up here: ${input.url}`;
+  const text = `Hi ${input.name}, a reminder that you owe me ${formatPaise(input.paise)} in "${input.groupName}" on Kharcha Pani.`;
+  return input.url ? `${text} See the details or settle up here: ${input.url}` : text;
+}
+
+// A guest can't open the group, so they get the invite link, or nothing while it is off.
+export function reminderUrl(origin: string, groupId: string, guest: boolean, inviteToken: string | null): string | null {
+  if (!guest) return `${origin}/groups/${groupId}`;
+  return inviteToken && `${origin}/join/${inviteToken}`;
 }
 
 export function whatsappUrl(text: string): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
+// Also for a guest's name, which has the same limit.
 export function parseGroupName(
   value: unknown,
+  what = "Group name",
 ): { ok: true; value: string } | { ok: false; error: string } {
   const name = typeof value === "string" ? value.trim() : "";
   if (name.length === 0 || [...name].length > MAX_GROUP_NAME)
-    return { ok: false, error: `Group name must be 1 to ${MAX_GROUP_NAME} characters.` };
+    return { ok: false, error: `${what} must be 1 to ${MAX_GROUP_NAME} characters.` };
   return { ok: true, value: name };
 }

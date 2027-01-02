@@ -6,7 +6,7 @@ import { totalsBy } from "@/lib/balances";
 import { findCategory } from "@/lib/categories";
 import { dayLabel } from "@/lib/dates";
 import { getGroup, getGroupLedger, memberLabel } from "@/lib/groups";
-import { reminderMessage, whatsappUrl } from "@/lib/invite";
+import { reminderMessage, reminderUrl, whatsappUrl } from "@/lib/invite";
 import { formatPaise } from "@/lib/money";
 import { requestOrigin } from "@/lib/origin";
 import { requireUser } from "@/lib/session";
@@ -32,6 +32,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   };
   const isMember = (userId: string) => group.members.some((m) => m.id === userId);
   const myNet = ledger.net.find((n) => n.userId === user.id)?.paise ?? 0;
+  const isGuest = (userId: string) => group.members.some((m) => m.id === userId && m.guest);
   const origin = await requestOrigin();
 
   const spent = ledger.items.map((item) => ({
@@ -98,7 +99,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
 
       {group.members.length === 1 && (
         <Link href={`/groups/${id}/settings`} className="btn">
-          Invite people
+          Add people
         </Link>
       )}
 
@@ -123,7 +124,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
                         name: nameOf(d.from),
                         paise: d.paise,
                         groupName: group.name,
-                        url: `${origin}/groups/${id}`,
+                        url: reminderUrl(origin, id, isGuest(d.from), group.inviteToken),
                       }),
                     )
                   : null;
@@ -168,6 +169,11 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
             return { ...row, label, emoji };
           })}
         />
+      )}
+      {spent.length > 0 && (
+        <Link href={`/groups/${id}/summary`} className="btn btn-quiet">
+          Share a summary
+        </Link>
       )}
 
       <section aria-labelledby="activity-heading" className="flex flex-col gap-3 pt-1">

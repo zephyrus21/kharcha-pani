@@ -94,7 +94,7 @@ export async function checkLogin(phone: unknown, password: unknown): Promise<Log
       .where(eq(users.id, found.id))
       .for("update")
       .limit(1);
-    if (!user) return null;
+    if (!user?.passwordHash) return null;
     if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) return null;
 
     const ok = await verifyPassword(password, user.passwordHash);
@@ -174,7 +174,7 @@ export async function getOwnDetails(
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  return row ?? { phone: "", upiId: null, monthlyBudgetPaise: null };
+  return { phone: row?.phone ?? "", upiId: row?.upiId ?? null, monthlyBudgetPaise: row?.monthlyBudgetPaise ?? null };
 }
 
 // An empty value removes the ID. Returns false, changing nothing, for one that isn't valid.

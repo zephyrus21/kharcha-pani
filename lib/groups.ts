@@ -10,8 +10,9 @@ import {
   settlements,
   users,
 } from "../db/schema.ts";
-import { netBalances, simplifyDebts } from "./balances.ts";
+import { netBalances, simplifyDebts, totalsBy } from "./balances.ts";
 import { recurringEnabled } from "./flags.ts";
+import { allMembers } from "./expenses.ts";
 import { createDue } from "./recurring.ts";
 import { isUuid } from "./uuid.ts";
 import { isInviteToken, newInviteToken } from "./invite.ts";
@@ -19,6 +20,9 @@ import { isInviteToken, newInviteToken } from "./invite.ts";
 export function memberLabel(count: number): string {
   return count === 1 ? "1 member" : `${count} members`;
 }
+
+// Someone added by name, without an account.
+const isGuest = sql<boolean>`${users.phone} is null`;
 
 const memberCount = sql<number>`(select count(*)::int from ${groupMembers} where ${groupMembers.groupId} = ${groups.id})`;
 
@@ -154,9 +158,15 @@ export async function getGroupLedger(userId: string, groupId: string) {
       ...payments.map((p) => ({ userId: p.toUser, paise: p.amountPaise })),
     ],
   );
+  // What each person's part of the expenses comes to, without payments.
+  const shares = Object.fromEntries(
+    totalsBy(rows.flatMap((e) => Object.entries(e.shares).map(([id, paise]) => ({ id, paise }))), (s) => s.id).map(
+      (total) => [total.key, total.paise],
+    ),
+  );
   const items = rows.map(({ shares, ...e }) => ({ ...e, mySharePaise: shares[userId] ?? 0 }));
   const names: Record<string, string | undefined> = Object.fromEntries(people.map((p) => [p.id, p.name]));
-  return { net, debts: simplifyDebts(net), items, settlements: payments, names };
+  return { net, debts: simplifyDebts(net), items, shares, settlements: payments, names };
 }
 
 function groupIdsOf(userId: string) {
@@ -170,7 +180,7 @@ export async function getGroup(userId: string, id: string) {
     .select({
       group: { id: groups.id, name: groups.name, createdBy: groups.createdBy, inviteToken: groups.inviteToken },
       hidden: groupMembers.hidden,
-      member: { id: users.id, name: users.name, image: users.image, upiId: users.upiId },
+      member: { id: users.id, name: users.name, image: users.image, upiId: users.upiId, guest: isGuest },
     })
     .from(groups)
     .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
@@ -209,17 +219,19 @@ export async function getInvite(token: string) {
   return row ? { groupId: row.groupId, name: row.name, memberCount: row.memberCount } : null;
 }
 
-export async function joinGroup(userId: string, token: string): Promise<string | null> {
+// With a guest's ID the person also takes over that guest (see claimGuest). When they can't, they don't join either.
+export async function joinGroup(userId: string, token: string, guestId?: string): Promise<string | null> {
   if (!isInviteToken(token)) return null;
   return db.transaction(async (tx) => {
-    // FOR SHARE makes a concurrent revoke wait, so a join cannot land on a link that was just turned off.
+    // The lock makes a concurrent revoke wait, so a join cannot land on a link that was just turned off.
     const [group] = await tx
       .select({ id: groups.id })
       .from(groups)
       .where(eq(groups.inviteToken, token))
-      .for("share")
+      .for(guestId === undefined ? "share" : "no key update")
       .limit(1);
     if (!group) return null;
+    if (guestId !== undefined && !(await claimGuest(tx, userId, group.id, guestId))) return null;
     await tx
       .insert(groupMembers)
       .values({ groupId: group.id, userId })
@@ -241,12 +253,98 @@ async function lockGroup(tx: Tx, groupId: string) {
   return group;
 }
 
-// Ends a membership when the person is settled up. Their past expenses and payments stay.
-// Repeating expenses with them are locked first, then the membership: the same order as everywhere else. An expense
-// being added at the same moment then waits, and fails (see allMembers).
-async function dropMember(tx: Tx, groupId: string, memberId: string, today: string): Promise<boolean> {
-  const membership = and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, memberId));
-  const rules = and(
+// Adds someone who has no account, for any member. Returns what went wrong, or null.
+export async function addGuest(userId: string, groupId: string, name: string): Promise<string | null> {
+  const gone = "You are no longer in this group.";
+  if (!isUuid(groupId)) return gone;
+  return db.transaction(async (tx) => {
+    await lockGroup(tx, groupId);
+    if (!(await allMembers(tx, groupId, [userId]))) return gone;
+    const members = await tx
+      .select({ name: users.name })
+      .from(groupMembers)
+      .innerJoin(users, eq(users.id, groupMembers.userId))
+      .where(eq(groupMembers.groupId, groupId));
+    if (members.some((m) => m.name.toLowerCase() === name.toLowerCase()))
+      return `${name} is already in this group. Add a last name or initial.`;
+    const [guest] = await tx.insert(users).values({ name }).returning({ id: users.id });
+    await tx.insert(groupMembers).values({ groupId, userId: guest.id });
+    return null;
+  });
+}
+
+// True when the person is in the group, or is part of anything that happened in it.
+async function knownTo(q: Pick<Tx, "execute">, groupId: string, userId: string): Promise<boolean> {
+  const { rows } = await q.execute<{ known: boolean }>(sql`
+    select exists (select 1 from group_member where group_id = ${groupId} and user_id = ${userId})
+      or exists (select 1 from expense where group_id = ${groupId} and paid_by = ${userId})
+      or exists (select 1 from expense_split s join expense e on e.id = s.expense_id
+                 where e.group_id = ${groupId} and s.user_id = ${userId})
+      or exists (select 1 from settlement where group_id = ${groupId} and ${userId} in (from_user, to_user))
+      or exists (select 1 from recurring_expense where group_id = ${groupId} and paid_by = ${userId})
+      or exists (select 1 from recurring_split s join recurring_expense r on r.id = s.recurring_id
+                 where r.group_id = ${groupId} and s.user_id = ${userId}) as known`);
+  return rows[0].known;
+}
+
+// The guests this person could turn out to be. None for someone the group already knows.
+export async function guestsToClaim(userId: string, groupId: string): Promise<{ id: string; name: string }[]> {
+  if (await knownTo(db, groupId, userId)) return [];
+  return db
+    .select({ id: users.id, name: users.name })
+    .from(groupMembers)
+    .innerJoin(users, eq(users.id, groupMembers.userId))
+    .where(and(eq(groupMembers.groupId, groupId), isGuest))
+    .orderBy(asc(groupMembers.joinedAt), asc(groupMembers.userId));
+}
+
+// Hands everything a guest has to a real account, then deletes the guest. Only for someone new to the group: two
+// histories could meet in one expense. A guest is only ever in one group, so their ID is enough to find their rows.
+// Locks go in the same order as everywhere else: repeating expenses, expenses, then the membership.
+async function claimGuest(tx: Tx, userId: string, groupId: string, guestId: string): Promise<boolean> {
+  if (await knownTo(tx, groupId, userId)) return false;
+  await tx
+    .select({ id: recurringExpenses.id })
+    .from(recurringExpenses)
+    .where(rulesWith(tx, groupId, guestId))
+    .orderBy(asc(recurringExpenses.id))
+    .for("update");
+  await tx
+    .select({ id: expenses.id })
+    .from(expenses)
+    .where(
+      or(
+        eq(expenses.paidBy, guestId),
+        inArray(
+          expenses.id,
+          tx.select({ id: expenseSplits.expenseId }).from(expenseSplits).where(eq(expenseSplits.userId, guestId)),
+        ),
+      ),
+    )
+    .orderBy(asc(expenses.id))
+    .for("update");
+  const [guest] = await tx
+    .select({ id: users.id })
+    .from(groupMembers)
+    .innerJoin(users, eq(users.id, groupMembers.userId))
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, guestId), isGuest))
+    .for("update", { of: groupMembers });
+  if (!guest) return false;
+
+  await tx.update(expenses).set({ paidBy: userId }).where(eq(expenses.paidBy, guestId));
+  await tx.update(expenseSplits).set({ userId }).where(eq(expenseSplits.userId, guestId));
+  await tx.update(settlements).set({ fromUser: userId }).where(eq(settlements.fromUser, guestId));
+  await tx.update(settlements).set({ toUser: userId }).where(eq(settlements.toUser, guestId));
+  await tx.update(recurringExpenses).set({ paidBy: userId }).where(eq(recurringExpenses.paidBy, guestId));
+  await tx.update(recurringSplits).set({ userId }).where(eq(recurringSplits.userId, guestId));
+  await tx.delete(groupMembers).where(eq(groupMembers.userId, guestId));
+  await tx.delete(users).where(eq(users.id, guestId));
+  return true;
+}
+
+// Repeating expenses this person pays for or shares.
+function rulesWith(tx: Tx, groupId: string, memberId: string) {
+  return and(
     eq(recurringExpenses.groupId, groupId),
     or(
       eq(recurringExpenses.paidBy, memberId),
@@ -256,6 +354,14 @@ async function dropMember(tx: Tx, groupId: string, memberId: string, today: stri
       ),
     ),
   );
+}
+
+// Ends a membership when the person is settled up. Their past expenses and payments stay.
+// Repeating expenses with them are locked first, then the membership: the same order as everywhere else. An expense
+// being added at the same moment then waits, and fails (see allMembers).
+async function dropMember(tx: Tx, groupId: string, memberId: string, today: string): Promise<boolean> {
+  const membership = and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, memberId));
+  const rules = rulesWith(tx, groupId, memberId);
   const theirs = await tx
     .select({ id: recurringExpenses.id })
     .from(recurringExpenses)
@@ -292,7 +398,9 @@ export async function removeMember(userId: string, groupId: string, memberId: st
   return db.transaction(async (tx) => {
     const group = await lockGroup(tx, groupId);
     if (group?.createdBy !== userId || !(await dropMember(tx, groupId, memberId, today))) return false;
-    // They may still have the old link, so a link that is on is replaced.
+    // They may still have the old link, so a link that is on is replaced. A guest never had it.
+    const [guest] = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, memberId), isGuest));
+    if (guest) return true;
     await tx
       .update(groups)
       .set({ inviteToken: newInviteToken() })
@@ -301,7 +409,7 @@ export async function removeMember(userId: string, groupId: string, memberId: st
   });
 }
 
-// For anyone who is settled up. When the creator leaves, whoever has been in the group longest takes over.
+// For anyone who is settled up. When the creator leaves, whoever with an account has been in the group longest takes over.
 export async function leaveGroup(userId: string, groupId: string, today: string): Promise<boolean> {
   if (!isUuid(groupId)) return false;
   return db.transaction(async (tx) => {
@@ -310,10 +418,11 @@ export async function leaveGroup(userId: string, groupId: string, today: string)
     const [next] = await tx
       .select({ id: groupMembers.userId })
       .from(groupMembers)
-      .where(eq(groupMembers.groupId, groupId))
+      .innerJoin(users, eq(users.id, groupMembers.userId))
+      .where(and(eq(groupMembers.groupId, groupId), isNotNull(users.phone)))
       .orderBy(asc(groupMembers.joinedAt), asc(groupMembers.userId))
       .limit(1);
-    // With nobody left the link is turned off, so nobody can join an empty group.
+    // With nobody left the link is turned off, so nobody can join a group without a creator.
     if (!next) await tx.update(groups).set({ inviteToken: null }).where(eq(groups.id, groupId));
     else if (group.createdBy === userId) await tx.update(groups).set({ createdBy: next.id }).where(eq(groups.id, groupId));
     return true;

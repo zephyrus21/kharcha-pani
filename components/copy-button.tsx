@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export function CopyButton({ text, what = "link" }: { text: string; what?: string }) {
+export function CopyButton({ text, what = "link", quiet = false }: { text: string; what?: string; quiet?: boolean }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
 
   async function copy() {
@@ -20,13 +20,13 @@ export function CopyButton({ text, what = "link" }: { text: string; what?: strin
       <button
         type="button"
         onClick={copy}
-        className="btn"
+        className={`btn ${quiet ? "btn-quiet" : ""}`}
       >
         {status === "copied" ? "Copied" : `Copy ${what}`}
       </button>
       <p aria-live="polite" className={status === "failed" ? "text-sm text-muted" : "sr-only"}>
         {status === "copied" && "Copied"}
-        {status === "failed" && `Copy failed. Select the ${what} above.`}
+        {status === "failed" && `Copy failed. ${quiet ? "Use Share on WhatsApp" : `Select the ${what} above`}.`}
       </p>
     </div>
   );

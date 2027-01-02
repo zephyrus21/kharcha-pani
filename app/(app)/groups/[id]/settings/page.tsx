@@ -4,6 +4,7 @@ import { leaveGroupAction, removeMemberAction, setHiddenAction, setInviteAction 
 import { ActionForm } from "@/components/action-form";
 import { Avatar } from "@/components/avatar";
 import { CopyButton } from "@/components/copy-button";
+import { GuestForm } from "@/components/guest-form";
 import { recurringEnabled } from "@/lib/flags";
 import { getGroup, getGroupLedger } from "@/lib/groups";
 import { formatPaise } from "@/lib/money";
@@ -28,7 +29,7 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
 
   const myNet = netOf(user.id);
   // Members are listed by when they joined, so this is who takes over from a creator who leaves.
-  const heir = group.members.find((m) => m.id !== user.id);
+  const heir = group.members.find((m) => m.id !== user.id && !m.guest);
 
   let link: string | null = null;
   if (group.inviteToken) {
@@ -102,8 +103,9 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
           {group.members.map((m) => (
             <li key={m.id} className="flex min-h-14 items-center gap-3 py-2">
               <Avatar name={m.name} image={m.image} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-[15px] font-bold">
-                {m.name}
+              <span className="min-w-0 flex-1">
+                <b className="block truncate text-[15px]">{m.name}</b>
+                {m.guest && <span className="note block">Not on the app</span>}
               </span>
               <span className="flex gap-2 text-sm text-muted">
                 {m.id === user.id && <span>You</span>}
@@ -118,7 +120,7 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
                   label="Remove"
                   ariaLabel={`Remove ${m.name}`}
                   pendingLabel="Removing…"
-                  confirmMessage={`Remove ${m.name} from ${group.name}? They will no longer see the group. Past expenses stay${group.inviteToken ? ", and the invite link will change" : ""}.`}
+                  confirmMessage={`Remove ${m.name} from ${group.name}? ${m.guest ? "" : "They will no longer see the group. "}Past expenses stay${group.inviteToken && !m.guest ? ", and the invite link will change" : ""}.`}
                   className="flex min-h-11 items-center px-2 text-[15px] font-semibold text-owe"
                 />
               )}
@@ -128,6 +130,7 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
         {isCreator && group.members.some((m) => m.id !== user.id && netOf(m.id) !== 0) && (
           <p className="px-1 text-sm text-muted">You can remove someone once they are settled up.</p>
         )}
+        <GuestForm groupId={id} />
       </section>
 
       <section aria-label="Leave or hide" className="flex flex-col gap-3">
@@ -152,7 +155,7 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
             confirmMessage={`Leave ${group.name}? ${
               heir
                 ? `You will no longer see it, and need the invite link to come back.${isCreator ? ` ${heir.name} will manage the group.` : ""}`
-                : "You are the only member, so nobody will be able to open it again."
+                : "Nobody else here is on the app, so nobody will be able to open it again."
             } Past expenses still count in your spending.`}
             className={dangerClass}
           />

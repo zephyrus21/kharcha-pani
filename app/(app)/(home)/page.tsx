@@ -10,7 +10,7 @@ import { budgetUse, findCategory, toOwnCategories } from "@/lib/categories";
 import { daysBefore, monthName, monthRange, shiftMonth, shortDate, todayIST } from "@/lib/dates";
 import { getFrequent, getLatest, getMyDebts, pickTip } from "@/lib/home";
 import { getSpending, parsePeriod, summarise } from "@/lib/insights";
-import { reminderMessage, whatsappUrl } from "@/lib/invite";
+import { reminderMessage, reminderUrl, whatsappUrl } from "@/lib/invite";
 import { formatPaise } from "@/lib/money";
 import { requestOrigin } from "@/lib/origin";
 import { requireUser } from "@/lib/session";
@@ -131,7 +131,7 @@ export default async function HomePage() {
                         name: debt.name,
                         paise: debt.paise,
                         groupName: debt.groupName,
-                        url: `${origin}/groups/${debt.groupId}`,
+                        url: reminderUrl(origin, debt.groupId, debt.guest, debt.inviteToken),
                       }),
                     )}
                     target="_blank"

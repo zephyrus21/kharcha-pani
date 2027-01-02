@@ -5,6 +5,7 @@ import {
   newInviteToken,
   parseGroupName,
   reminderMessage,
+  reminderUrl,
   safeNext,
   whatsappUrl,
 } from "../lib/invite.ts";
@@ -55,6 +56,16 @@ test("safeNext accepts exactly /groups/<uuid> and falls back to / for anything e
   assert.equal(safeNext("/groups/x"), "/");
   assert.equal(safeNext(`//groups/${GROUP_ID}`), "/");
   assert.equal(safeNext(`/groups/${GROUP_ID}?x=1`), "/");
+});
+
+test("a guest's reminder has the invite link, or no link while it is off", () => {
+  assert.equal(reminderUrl("https://x.in", GROUP_ID, false, TOKEN), `https://x.in/groups/${GROUP_ID}`);
+  assert.equal(reminderUrl("https://x.in", GROUP_ID, true, TOKEN), `https://x.in/join/${TOKEN}`);
+  assert.equal(reminderUrl("https://x.in", GROUP_ID, true, null), null);
+  assert.equal(
+    reminderMessage({ name: "Ravi", paise: 5000, groupName: "Goa", url: null }),
+    'Hi Ravi, a reminder that you owe me ₹50 in "Goa" on Kharcha Pani.',
+  );
 });
 
 test("reminderMessage has the exact text and survives whatsappUrl encoding", () => {

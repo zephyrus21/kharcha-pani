@@ -118,10 +118,12 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 - **Create a group** from the Groups tab. You become its creator and first member.
 - **Invite people** from the group's settings. Copy the link, or tap **Share on WhatsApp** to send it with a short message.
 - **Joining:** opening a link never joins anyone. The person signs in if needed, then taps **Join group**. Joining twice is harmless.
+- **People without the app:** any member can add someone by name in the group's settings, then split with them and record their payments. They are stored as a `user` row with no phone or password, in that one group only, and can't sign in. When the real person opens the invite link they can tap **I'm Ravi**, and that name's expenses, payments and balance move to their account. This can't be undone, and anyone with the link can do it. It is only offered to someone who has no history in the group.
+- **Share a summary** on the group's screen shows the total, who owes whom, who paid and what it was spent on, and sends it to WhatsApp as text. It covers everything in the group.
 - **Turn off or replace the link** (creator only) from the settings. The old link stops working straight away, including on a join page that is already open. Use **New link** or **Create link** to make a fresh one.
-- **Remove someone** (creator only) from the settings, once they are settled up. They lose access, the invite link is replaced, and repeating expenses with them are paused. Past expenses and payments stay under their name but are locked; invite the person back to change one.
+- **Remove someone** (creator only) from the settings, once they are settled up. They lose access, the invite link is replaced (unless they were only added by name), and repeating expenses with them are paused. Past expenses and payments stay under their name but are locked; invite the person back to change one.
 - **Group spent** on the group's screen opens to show who paid how much and what it was spent on. It counts full amounts, and leaves out payments between people.
-- **Leave a group** from its settings, once you are settled up. Repeating expenses with you are paused, and the invite link stays the same. If the creator leaves, whoever has been in the group longest takes over. When the last person leaves, the link is turned off.
+- **Leave a group** from its settings, once you are settled up. Repeating expenses with you are paused, and the invite link stays the same. If the creator leaves, whoever with an account has been in the group longest takes over. When the last person with an account leaves, the link is turned off.
 - **Hide a group** from its settings, once you are settled up. It moves to **Hidden groups** at the bottom of your list and out of **Add to**; nobody else notices. If you owe or are owed money there again, it returns to your list until that is settled.
 - Links are random 32-byte tokens, stored in the `group.invite_token` column. Non-members see a group as not found.
 
@@ -145,6 +147,7 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 ## 11. WhatsApp reminders
 
 - On a group, each debt owed to you has a **Remind** link. It opens WhatsApp with a pre-written message (the amount, the group name and a link to the group). Nothing is sent by the server, and no phone numbers appear in the link or the page.
+- For someone added by name, the message has the invite link instead, or no link while the invite link is off.
 - A friend who opens the link while signed out logs in or signs up, then lands on that group.
 
 ## 12. Repeating expenses

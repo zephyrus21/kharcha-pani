@@ -56,9 +56,9 @@ export async function getFrequent(userId: string, today: string, categories: str
 
 // Who I owe and who owes me, in every group I am in. Each group is simplified on its own, as on its page.
 export async function getMyDebts(userId: string) {
-  const { rows } = await db.execute<{ group_id: string; group_name: string; user_id: string; name: string; net: string }>(sql`
+  const { rows } = await db.execute<{ group_id: string; group_name: string; user_id: string; name: string; net: string; guest: boolean; invite_token: string | null }>(sql`
     with my as (select group_id from group_member where user_id = ${userId})
-    select t.group_id, g.name as group_name, t.user_id, u.name, sum(t.paise)::text as net
+    select t.group_id, g.name as group_name, t.user_id, u.name, sum(t.paise)::text as net, u.phone is null as guest, g.invite_token
     from (
       select group_id, paid_by as user_id, amount_paise as paise from expense where group_id in (select group_id from my)
       union all
@@ -71,18 +71,19 @@ export async function getMyDebts(userId: string) {
     ) t
     join "group" g on g.id = t.group_id
     join "user" u on u.id = t.user_id
-    group by t.group_id, g.name, t.user_id, u.name
+    group by t.group_id, g.name, g.invite_token, t.user_id, u.name, u.phone
     having sum(t.paise) <> 0`);
 
-  const names = new Map(rows.map((row) => [row.user_id, row.name]));
+  const people = new Map(rows.map((row) => [row.user_id, row]));
   return [...new Set(rows.map((row) => row.group_id))]
     .flatMap((groupId) => {
       const members = rows.filter((row) => row.group_id === groupId);
       return simplifyDebts(members.map((row) => ({ userId: row.user_id, paise: Number(row.net) })))
         .filter((debt) => debt.from === userId || debt.to === userId)
         .map((debt) => {
-          const name = names.get(debt.from === userId ? debt.to : debt.from) ?? "Member";
-          return { ...debt, groupId, groupName: members[0].group_name, name, iOwe: debt.from === userId };
+          const { name, guest } = people.get(debt.from === userId ? debt.to : debt.from)!;
+          const { group_name: groupName, invite_token: inviteToken } = members[0];
+          return { ...debt, groupId, groupName, inviteToken, name, guest, iOwe: debt.from === userId };
         });
     })
     .sort((a, b) => Number(b.iOwe) - Number(a.iOwe) || b.paise - a.paise);

@@ -19,8 +19,9 @@ export const users = pgTable("user", {
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
   name: text("name").notNull(),
-  phone: text("phone").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
+  // Both are null for a guest: someone added to one group by name, who has no account.
+  phone: text("phone").unique(),
+  passwordHash: text("password_hash"),
   failedLogins: integer("failed_logins").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
   // Raised by a password reset; logins made under an older number stop working.
@@ -30,7 +31,7 @@ export const users = pgTable("user", {
   upiId: text("upi_id"),
   // What the person wants to spend in a month. Null means they have not set one.
   monthlyBudgetPaise: bigint("monthly_budget_paise", { mode: "number" }),
-});
+}, (t) => [check("user_login_complete", sql`(${t.phone} is null) = (${t.passwordHash} is null)`)]);
 
 // A person's own categories. A built-in one (see lib/categories.ts) has a row only once it was changed or removed.
 // Expenses keep the category's ID, so a removed one stays here to name them.
