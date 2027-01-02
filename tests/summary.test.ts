@@ -42,3 +42,8 @@ test("a one-day trip that is settled has one date and says so", () => {
   assert.match(text, /\n18 Dec 2026\nTotal ₹12,500\.50, 1 expense\n/);
   assert.match(text, /\*Who owes whom\*\nAll settled up$/);
 });
+
+test("a home's month says that the balances are for all months", () => {
+  const text = summaryText({ ...trip, name: "Flat, December 2026", paidBackPaise: 0, oneMonth: true });
+  assert.match(text, /\*Who owes whom, all months together\*\nRavi owes Asha/);
+});

@@ -3,6 +3,7 @@ import { db } from "../db/index.ts";
 import {
   expenseSplits,
   expenses,
+  groupChanges,
   groupMembers,
   groups,
   recurringExpenses,
@@ -10,12 +11,19 @@ import {
   settlements,
   users,
 } from "../db/schema.ts";
-import { netBalances, simplifyDebts, totalsBy } from "./balances.ts";
+import { netBalances, simplifyDebts } from "./balances.ts";
 import { recurringEnabled } from "./flags.ts";
 import { allMembers } from "./expenses.ts";
 import { createDue } from "./recurring.ts";
 import { isUuid } from "./uuid.ts";
 import { isInviteToken, newInviteToken } from "./invite.ts";
+
+const KINDS = ["trip", "home", "other"] as const;
+export type GroupKind = (typeof KINDS)[number];
+
+export function isGroupKind(value: unknown): value is GroupKind {
+  return KINDS.some((kind) => kind === value);
+}
 
 export function memberLabel(count: number): string {
   return count === 1 ? "1 member" : `${count} members`;
@@ -26,11 +34,11 @@ const isGuest = sql<boolean>`${users.phone} is null`;
 
 const memberCount = sql<number>`(select count(*)::int from ${groupMembers} where ${groupMembers.groupId} = ${groups.id})`;
 
-export async function createGroup(userId: string, name: string): Promise<string> {
+export async function createGroup(userId: string, name: string, kind: GroupKind = "other"): Promise<string> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(groups)
-      .values({ name, createdBy: userId, inviteToken: newInviteToken() })
+      .values({ name, kind, createdBy: userId, inviteToken: newInviteToken() })
       .returning({ id: groups.id });
     await tx.insert(groupMembers).values({ groupId: row.id, userId });
     return row.id;
@@ -81,6 +89,8 @@ export async function listGroups(userId: string) {
     .select({
       id: groups.id,
       name: groups.name,
+      kind: groups.kind,
+      closed: groups.closed,
       hidden: groupMembers.hidden,
       memberCount,
       netPaise: sql<number>`(coalesce(${paid.paidPaise}, 0) + coalesce(${sent.sentPaise}, 0) - coalesce(${owed.owedPaise}, 0) - coalesce(${received.receivedPaise}, 0))`.mapWith(Number),
@@ -116,6 +126,8 @@ export async function getGroupLedger(userId: string, groupId: string) {
         amountPaise: expenses.amountPaise,
         paidBy: expenses.paidBy,
         createdAt: expenses.createdAt,
+        comments: sql<number>`(select count(*)::int from expense_comment c where c.expense_id = expense.id)`,
+        edited: sql<boolean>`exists (select 1 from group_change c where c.expense_id = expense.id)`,
         shares: sql<Record<string, number>>`(select coalesce(json_object_agg(s.user_id, s.share_paise), '{}') from expense_split s where s.expense_id = expense.id)`,
       })
       .from(expenses)
@@ -158,15 +170,9 @@ export async function getGroupLedger(userId: string, groupId: string) {
       ...payments.map((p) => ({ userId: p.toUser, paise: p.amountPaise })),
     ],
   );
-  // What each person's part of the expenses comes to, without payments.
-  const shares = Object.fromEntries(
-    totalsBy(rows.flatMap((e) => Object.entries(e.shares).map(([id, paise]) => ({ id, paise }))), (s) => s.id).map(
-      (total) => [total.key, total.paise],
-    ),
-  );
-  const items = rows.map(({ shares, ...e }) => ({ ...e, mySharePaise: shares[userId] ?? 0 }));
+  const items = rows.map((e) => ({ ...e, mySharePaise: e.shares[userId] ?? 0 }));
   const names: Record<string, string | undefined> = Object.fromEntries(people.map((p) => [p.id, p.name]));
-  return { net, debts: simplifyDebts(net), items, shares, settlements: payments, names };
+  return { net, debts: simplifyDebts(net), items, settlements: payments, names };
 }
 
 function groupIdsOf(userId: string) {
@@ -178,7 +184,7 @@ export async function getGroup(userId: string, id: string) {
   if (!isUuid(id)) return null;
   const rows = await db
     .select({
-      group: { id: groups.id, name: groups.name, createdBy: groups.createdBy, inviteToken: groups.inviteToken },
+      group: { id: groups.id, name: groups.name, kind: groups.kind, closed: groups.closed, createdBy: groups.createdBy, inviteToken: groups.inviteToken },
       hidden: groupMembers.hidden,
       member: { id: users.id, name: users.name, image: users.image, upiId: users.upiId, guest: isGuest },
     })
@@ -205,6 +211,28 @@ export async function setInvite(
     .update(groups)
     .set({ inviteToken: token })
     .where(and(eq(groups.id, groupId), eq(groups.createdBy, userId)))
+    .returning({ id: groups.id });
+  return updated.length > 0;
+}
+
+// Creator only. A closed trip has to be opened again first.
+export async function setKind(userId: string, groupId: string, kind: unknown): Promise<boolean> {
+  if (!isUuid(groupId) || !isGroupKind(kind)) return false;
+  const updated = await db
+    .update(groups)
+    .set({ kind })
+    .where(and(eq(groups.id, groupId), eq(groups.createdBy, userId), eq(groups.closed, false)))
+    .returning({ id: groups.id });
+  return updated.length > 0;
+}
+
+// Creator only, and only a trip.
+export async function setClosed(userId: string, groupId: string, closed: boolean): Promise<boolean> {
+  if (!isUuid(groupId)) return false;
+  const updated = await db
+    .update(groups)
+    .set({ closed })
+    .where(and(eq(groups.id, groupId), eq(groups.createdBy, userId), eq(groups.kind, "trip")))
     .returning({ id: groups.id });
   return updated.length > 0;
 }
@@ -337,6 +365,14 @@ async function claimGuest(tx: Tx, userId: string, groupId: string, guestId: stri
   await tx.update(settlements).set({ toUser: userId }).where(eq(settlements.toUser, guestId));
   await tx.update(recurringExpenses).set({ paidBy: userId }).where(eq(recurringExpenses.paidBy, guestId));
   await tx.update(recurringSplits).set({ userId }).where(eq(recurringSplits.userId, guestId));
+  // IDs are random, so one can only appear in the text as that person.
+  await tx
+    .update(groupChanges)
+    .set({
+      before: sql`replace(${groupChanges.before}::text, ${guestId}, ${userId})::jsonb`,
+      after: sql`replace(${groupChanges.after}::text, ${guestId}, ${userId})::jsonb`,
+    })
+    .where(eq(groupChanges.groupId, groupId));
   await tx.delete(groupMembers).where(eq(groupMembers.userId, guestId));
   await tx.delete(users).where(eq(users.id, guestId));
   return true;
@@ -441,15 +477,15 @@ export async function setHidden(userId: string, groupId: string, hidden: boolean
 // Every group I am in, with its members, for the expense form's "Add to" and "Paid by" fields.
 export async function listGroupOptions(userId: string) {
   const rows = await db
-    .select({ id: groups.id, name: groups.name, hidden: groupMembers.hidden, member: { id: users.id, label: users.name } })
+    .select({ id: groups.id, name: groups.name, closed: groups.closed, hidden: groupMembers.hidden, member: { id: users.id, label: users.name } })
     .from(groups)
     .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
     .innerJoin(users, eq(users.id, groupMembers.userId))
     .where(inArray(groups.id, groupIdsOf(userId)))
     .orderBy(desc(groups.createdAt), asc(groups.id), asc(groupMembers.joinedAt), asc(groupMembers.userId));
-  const options = new Map<string, { id: string; name: string; hidden: boolean; members: { id: string; label: string }[] }>();
-  for (const { id, name, hidden, member } of rows) {
-    const option = options.get(id) ?? { id, name, hidden: false, members: [] };
+  const options = new Map<string, { id: string; name: string; closed: boolean; hidden: boolean; members: { id: string; label: string }[] }>();
+  for (const { id, name, closed, hidden, member } of rows) {
+    const option = options.get(id) ?? { id, name, closed, hidden: false, members: [] };
     option.members.push(member);
     if (member.id === userId) option.hidden = hidden;
     options.set(id, option);

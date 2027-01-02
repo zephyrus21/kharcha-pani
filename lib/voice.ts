@@ -73,7 +73,7 @@ export type Outcome =
   | { kind: "answer"; title: string; lines: string[]; href: string | null }
   | { kind: "failed"; note: string; message: string };
 
-type Group = { id: string; name: string; members: { id: string; label: string }[] };
+type Group = { id: string; name: string; closed: boolean; members: { id: string; label: string }[] };
 export type VoiceContext = {
   today: string;
   // The ones that can be chosen, and all of them including removed ones and friends' ones.
@@ -209,8 +209,10 @@ async function placeExpense(userId: string, draft: ExpenseDraft, { today, catego
   if (draft.groupId || draft.group || people.length > 0) {
     const { found, missing } = findGroups(userId, draft, people, groups);
     if (found.length === 0) return failed(missing);
-    if (found.length > 1) return ask("Which group is it for?", pickGroup(asked, found));
-    group = found[0];
+    const open = found.filter((g) => !g.closed);
+    if (open.length === 0) return failed(`${found[0].name} is closed, so nothing can be added to it.`);
+    if (open.length > 1) return ask("Which group is it for?", pickGroup(asked, open));
+    group = open[0];
   }
   if (paise === null) return ask("How much was it?");
 
@@ -394,7 +396,7 @@ async function applyChange(userId: string, id: string, after: ExpenseInput): Pro
     splits = shared.splits;
   }
   const done = await updateGroupExpense(userId, id, { ...after, paidBy: stored.paidBy, splitType, splits });
-  return done ? null : "Someone in it was removed from the group, so it can't be changed.";
+  return done ? null : "Its group is closed, or someone in it was removed from the group, so it can't be changed.";
 }
 
 // `undo` comes back from the phone. Each step checks that this person may do it.

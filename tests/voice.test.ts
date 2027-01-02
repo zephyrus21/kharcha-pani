@@ -145,7 +145,7 @@ test("the two services get what they need, and their answers are read", async (t
   process.env.ELEVENLABS_API_KEY = process.env.ANTHROPIC_API_KEY = "test";
   const context = { ...(await voiceContext(me)), today: TODAY };
   assert.ok(["Flat", "Goa Trip", "Ravi", "Food"].every((name) => spellings(context).includes(name)));
-  assert.deepEqual(spellings({ ...context, categories: [], groups: [{ id: "x", name: "a<b", members: [{ id: "y", label: "one two three four five six" }] }] }), []);
+  assert.deepEqual(spellings({ ...context, categories: [], groups: [{ id: "x", name: "a<b", closed: false, members: [{ id: "y", label: "one two three four five six" }] }] }), []);
 
   const sent: { url: string; body: unknown }[] = [];
   let reply: unknown;

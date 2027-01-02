@@ -97,6 +97,10 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
         <p className="note">{memberLabel(group.members.length)}</p>
       </section>
 
+      {group.closed && (
+        <p className="px-1 text-muted">This trip is closed. Its expenses can&apos;t change, but you can still settle up.</p>
+      )}
+
       {group.members.length === 1 && (
         <Link href={`/groups/${id}/settings`} className="btn">
           Add people
@@ -177,9 +181,14 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
       )}
 
       <section aria-labelledby="activity-heading" className="flex flex-col gap-3 pt-1">
-        <h2 id="activity-heading" className="day">
-          Activity
-        </h2>
+        <div className="flex items-center justify-between">
+          <h2 id="activity-heading" className="day">
+            Activity
+          </h2>
+          <Link href={`/groups/${id}/changes`} className="flex min-h-11 items-center px-1 font-semibold">
+            Changes
+          </Link>
+        </div>
         {entries.length === 0 ? (
           <p className="px-1 py-3 text-base">Nothing here yet</p>
         ) : (
@@ -237,6 +246,16 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
                         <small className="truncate">
                           {nameOf(item.paidBy)} paid {formatPaise(item.amountPaise)}
                         </small>
+                        {(item.comments > 0 || item.edited) && (
+                          <small className="truncate">
+                            {[
+                              item.comments > 0 && `${item.comments} ${item.comments === 1 ? "comment" : "comments"}`,
+                              item.edited && "edited",
+                            ]
+                              .filter(Boolean)
+                              .join(", ")}
+                          </small>
+                        )}
                       </span>
                       <span className="text-right">
                         <b>{formatPaise(status.amount)}</b>{" "}

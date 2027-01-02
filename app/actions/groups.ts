@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { todayIST } from "@/lib/dates";
-import { addGuest, joinGroup, createGroup, leaveGroup, removeMember, setHidden, setInvite } from "@/lib/groups";
+import { addComment, deleteComment } from "@/lib/comments";
+import { addGuest, joinGroup, createGroup, isGroupKind, leaveGroup, removeMember, setClosed, setHidden, setInvite, setKind } from "@/lib/groups";
 import { parseGroupName } from "@/lib/invite";
 import { requireUser } from "@/lib/session";
 
@@ -15,9 +16,41 @@ export async function createGroupAction(
   const parsed = parseGroupName(form.get("name"));
   if (!parsed.ok) return { error: parsed.error };
 
-  const id = await createGroup(user.id, parsed.value);
+  const kind = form.get("kind");
+  const id = await createGroup(user.id, parsed.value, isGroupKind(kind) ? kind : undefined);
   revalidatePath("/groups");
   redirect(`/groups/${id}`);
+}
+
+export async function setKindAction(groupId: string, kind: string): Promise<void> {
+  const user = await requireUser();
+  await setKind(user.id, groupId, kind);
+  revalidatePath(`/groups/${groupId}/settings`);
+}
+
+export async function setClosedAction(groupId: string, closed: boolean): Promise<void> {
+  const user = await requireUser();
+  await setClosed(user.id, groupId, closed);
+  revalidatePath("/groups");
+  redirect(`/groups/${groupId}`);
+}
+
+export async function addCommentAction(
+  expenseId: string,
+  _prev: { error?: string; text?: string },
+  form: FormData,
+): Promise<{ error?: string; text?: string }> {
+  const user = await requireUser();
+  const error = await addComment(user.id, expenseId, form.get("text"));
+  if (error) return { error, text: String(form.get("text") ?? "") };
+  revalidatePath(`/expenses/${expenseId}`);
+  return {};
+}
+
+export async function deleteCommentAction(expenseId: string, id: string): Promise<void> {
+  const user = await requireUser();
+  await deleteComment(user.id, id);
+  revalidatePath(`/expenses/${expenseId}`);
 }
 
 export async function setInviteAction(

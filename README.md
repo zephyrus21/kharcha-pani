@@ -116,10 +116,12 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 ## 8. Groups and invite links
 
 - **Create a group** from the Groups tab. You become its creator and first member.
+- **Type:** a group is a **Trip**, a **Home** or **Other**, picked when you make it and changed in its settings (creator only). Groups made before types are Other.
+- **Close a trip** (creator only) from its settings when it's over. Nobody can add, change or delete its expenses, by hand or by voice, until it is opened again. Payments still work. Once you are settled up there it moves to **Closed trips** in your list.
 - **Invite people** from the group's settings. Copy the link, or tap **Share on WhatsApp** to send it with a short message.
 - **Joining:** opening a link never joins anyone. The person signs in if needed, then taps **Join group**. Joining twice is harmless.
 - **People without the app:** any member can add someone by name in the group's settings, then split with them and record their payments. They are stored as a `user` row with no phone or password, in that one group only, and can't sign in. When the real person opens the invite link they can tap **I'm Ravi**, and that name's expenses, payments and balance move to their account. This can't be undone, and anyone with the link can do it. It is only offered to someone who has no history in the group.
-- **Share a summary** on the group's screen shows the total, who owes whom, who paid and what it was spent on, and sends it to WhatsApp as text. It covers everything in the group.
+- **Share a summary** on the group's screen shows the total, who owes whom, who paid and what it was spent on, and sends it to WhatsApp as text. For a home it goes month by month, and who owes whom is still for all months together. For other groups it covers everything.
 - **Turn off or replace the link** (creator only) from the settings. The old link stops working straight away, including on a join page that is already open. Use **New link** or **Create link** to make a fresh one.
 - **Remove someone** (creator only) from the settings, once they are settled up. They lose access, the invite link is replaced (unless they were only added by name), and repeating expenses with them are paused. Past expenses and payments stay under their name but are locked; invite the person back to change one.
 - **Group spent** on the group's screen opens to show who paid how much and what it was spent on. It counts full amounts, and leaves out payments between people.
@@ -135,6 +137,8 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 - **Balances** are computed from expenses and their splits on every read; no running totals are stored. The group page shows what you are owed or owe, and the simplified payments between members (for example, "Ravi owes you ₹500.00"). Simplification pays the largest debtor to the largest creditor, so there are never more payments than members minus one.
 - Your share of a group expense also counts in your monthly summary. Groups shows your net per group, and filters to what you owe or what is owed to you.
 - Any member can edit or delete a group expense. The creator is kept as `created_by`.
+- **Changes:** every edit and delete of a group expense is stored in `group_change`, in the same transaction, with who did it and how the expense was before. The expense shows its own changes, and **Changes** on the group's screen lists the latest 100, including deleted expenses. Deleted payments are not recorded.
+- **Comments:** any member can comment on a group expense, also in a closed trip, and delete their own. They go when the expense is deleted. Nobody is notified; the group's screen shows how many there are.
 
 ## 10. Settle up and payments
 

@@ -6,6 +6,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -94,8 +95,11 @@ export const groups = pgTable("group", {
     .notNull()
     .references(() => users.id),
   inviteToken: text("invite_token").unique(),
+  kind: text("kind").notNull().default("other"),
+  // A trip that is over: its expenses can't be added to or changed, but people can still settle up.
+  closed: boolean("closed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [check("group_kind_valid", sql`${t.kind} in ('trip', 'home', 'other')`)]);
 
 export const groupMembers = pgTable(
   "group_member",
@@ -166,6 +170,52 @@ export const expenseSplits = pgTable(
     index("expense_split_user_id_idx").on(t.userId),
     check("expense_split_share_nonneg", sql`${t.sharePaise} >= 0`),
   ],
+);
+
+export const expenseComments = pgTable(
+  "expense_comment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    expenseId: uuid("expense_id")
+      .notNull()
+      .references(() => expenses.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("expense_comment_expense_id_idx").on(t.expenseId)],
+);
+
+// A group expense as it was at one moment. Shares are in paise, by user ID.
+export type ExpenseSnapshot = {
+  description: string;
+  amountPaise: number;
+  category: string;
+  spentOn: string;
+  paidBy: string;
+  splitType: string;
+  shares: Record<string, number>;
+};
+
+// Each edit and delete of a group expense. Without `after` it was deleted, so expense_id can't be a reference.
+export const groupChanges = pgTable(
+  "group_change",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    expenseId: uuid("expense_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    before: jsonb("before").$type<ExpenseSnapshot>().notNull(),
+    after: jsonb("after").$type<ExpenseSnapshot>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("group_change_group_id_idx").on(t.groupId, t.createdAt), index("group_change_expense_id_idx").on(t.expenseId)],
 );
 
 // A payment between two members. Sender counts as having paid, receiver as owing (see lib/balances.ts).

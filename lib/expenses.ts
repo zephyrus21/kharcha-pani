@@ -1,6 +1,7 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { db } from "../db/index.ts";
-import { expenseSplits, expenses, groupMembers, groups } from "../db/schema.ts";
+import { expenseSplits, expenses, groupChanges, groupMembers, groups, type ExpenseSnapshot } from "../db/schema.ts";
 import { monthRange } from "./dates.ts";
 import type { ExpenseInput, GroupExpenseInput } from "./expense-input.ts";
 import type { Split } from "./split.ts";
@@ -127,6 +128,15 @@ export async function allMembers(q: Querier, groupId: string, userIds: string[])
   return rows.length === unique.length;
 }
 
+// The same, and the group is not closed. For everything that adds or changes expenses; payments only need the members.
+export async function canSpend(q: Querier, groupId: string, userIds: string[]): Promise<boolean> {
+  const [open] = await q
+    .select({ id: groups.id })
+    .from(groups)
+    .where(and(eq(groups.id, groupId), eq(groups.closed, false)));
+  return open !== undefined && allMembers(q, groupId, userIds);
+}
+
 export function assertSplitsMatch(input: GroupExpenseInput) {
   const sum = input.splits.reduce((acc, s) => acc + s.sharePaise, 0);
   if (sum !== input.amountPaise) throw new Error("Splits must add up to the total.");
@@ -151,7 +161,7 @@ export async function createGroupExpense(
   assertSplitsMatch(input);
   return db.transaction(async (tx) => {
     const people = [userId, input.paidBy, ...input.splits.map((s) => s.userId)];
-    if (!(await allMembers(tx, groupId, people))) return null;
+    if (!(await canSpend(tx, groupId, people))) return null;
     const [row] = await tx
       .insert(expenses)
       .values({
@@ -170,22 +180,38 @@ export async function createGroupExpense(
   });
 }
 
-// The expense's group, or null when this user may not change it. Any member may, unless someone in the expense
-// has been removed from the group: changing it would give them a balance nobody could settle.
-async function changeableGroup(q: Querier, userId: string, id: string): Promise<string | null> {
+const sharesOf = (splits: { userId: string; sharePaise: number }[]) =>
+  Object.fromEntries(splits.map((s) => [s.userId, s.sharePaise]));
+
+// The expense's group and how it is now, or null when this user may not change it. Any member may, unless the group is
+// closed or someone in the expense has been removed: changing it would give them a balance nobody could settle.
+async function changeable(
+  q: Querier,
+  userId: string,
+  id: string,
+): Promise<{ groupId: string; before: ExpenseSnapshot } | null> {
   // Locked first, so the people read next can't be changed by another edit.
   const [row] = await q
-    .select({ groupId: expenses.groupId, paidBy: expenses.paidBy })
+    .select({
+      groupId: expenses.groupId,
+      description: expenses.description,
+      amountPaise: expenses.amountPaise,
+      category: expenses.category,
+      spentOn: expenses.spentOn,
+      paidBy: expenses.paidBy,
+      splitType: expenses.splitType,
+    })
     .from(expenses)
     .where(eq(expenses.id, id))
     .for("update");
-  if (!row?.groupId) return null;
+  if (!row || row.groupId === null) return null;
   const splits = await q
-    .select({ userId: expenseSplits.userId })
+    .select({ userId: expenseSplits.userId, sharePaise: expenseSplits.sharePaise })
     .from(expenseSplits)
     .where(eq(expenseSplits.expenseId, id));
   const people = [userId, row.paidBy, ...splits.map((s) => s.userId)];
-  return (await allMembers(q, row.groupId, people)) ? row.groupId : null;
+  const { groupId, ...now } = row;
+  return (await canSpend(q, groupId, people)) ? { groupId, before: { ...now, shares: sharesOf(splits) } } : null;
 }
 
 export async function updateGroupExpense(
@@ -196,8 +222,9 @@ export async function updateGroupExpense(
   if (!isUuid(id)) return false;
   assertSplitsMatch(input);
   return db.transaction(async (tx) => {
-    const groupId = await changeableGroup(tx, userId, id);
-    if (groupId === null) return false;
+    const found = await changeable(tx, userId, id);
+    if (!found) return false;
+    const { groupId, before } = found;
 
     const people = [userId, input.paidBy, ...input.splits.map((s) => s.userId)];
     if (!(await allMembers(tx, groupId, people))) return false;
@@ -217,6 +244,16 @@ export async function updateGroupExpense(
       .where(eq(expenses.id, id));
     await tx.delete(expenseSplits).where(eq(expenseSplits.expenseId, id));
     await tx.insert(expenseSplits).values(splitRows(id, input.splits));
+    const after: ExpenseSnapshot = {
+      description: input.description,
+      amountPaise: input.amountPaise,
+      category: input.category,
+      spentOn: input.spentOn,
+      paidBy: input.paidBy,
+      splitType: input.splitType,
+      shares: sharesOf(input.splits),
+    };
+    if (!isDeepStrictEqual(before, after)) await tx.insert(groupChanges).values({ groupId, expenseId: id, userId, before, after });
     return true;
   });
 }
@@ -224,9 +261,12 @@ export async function updateGroupExpense(
 export async function deleteGroupExpense(userId: string, id: string): Promise<boolean> {
   if (!isUuid(id)) return false;
   return db.transaction(async (tx) => {
-    if ((await changeableGroup(tx, userId, id)) === null) return false;
-    const deleted = await tx.delete(expenses).where(eq(expenses.id, id)).returning({ id: expenses.id });
-    return deleted.length > 0;
+    const found = await changeable(tx, userId, id);
+    if (!found) return false;
+    // It is locked by now, so nobody else can delete it first.
+    await tx.delete(expenses).where(eq(expenses.id, id));
+    await tx.insert(groupChanges).values({ groupId: found.groupId, expenseId: id, userId, before: found.before });
+    return true;
   });
 }
 

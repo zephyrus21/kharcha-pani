@@ -60,7 +60,7 @@ export async function saveExpense(
 
     if (id === null) {
       if (!(await createGroupExpense(user.id, groupId, parsed.value)))
-        return { error: "Choose people from this group." };
+        return { error: "Choose people from this group. Nothing can be added to a closed trip." };
     } else if (!(await updateGroupExpense(user.id, id, parsed.value))) {
       return { error: "Expense not found." };
     } else {

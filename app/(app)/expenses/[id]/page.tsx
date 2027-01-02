@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ExpenseForm } from "@/components/expense-form";
+import { ExpenseTalk } from "@/components/expense-talk";
 import { BackLink } from "@/components/leave";
 import { findCategory } from "@/lib/categories";
 import { fullDate, todayIST } from "@/lib/dates";
@@ -19,10 +20,12 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
     listGroupOptions(user.id),
     getCategories(user.id),
   ]);
-  if (group) {
-    const members = groups.find((g) => g.id === group.groupId)?.members.map((m) => m.id) ?? [];
-    // Someone in it was removed from the group, so it can only be read (see changeableGroup).
-    if (![group.paidBy, ...group.splits.map((s) => s.userId)].every((person) => members.includes(person))) {
+  if (group?.groupId) {
+    const own = groups.find((g) => g.id === group.groupId);
+    const members = own?.members.map((m) => m.id) ?? [];
+    const talk = <ExpenseTalk userId={user.id} groupId={group.groupId} expenseId={id} categories={categories} />;
+    // The group is closed or someone in it was removed, so it can only be read (see changeable).
+    if (own?.closed || ![group.paidBy, ...group.splits.map((s) => s.userId)].every((person) => members.includes(person))) {
       const c = findCategory(categories, group.category);
       return (
         <main className="page flex flex-1 flex-col gap-4 px-5 pb-6">
@@ -38,9 +41,11 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
             </p>
           </section>
           <p className="px-1 text-muted">
-            Someone in this expense was removed from the group, so it can&apos;t be changed or deleted. To change it,
-            invite them back first.
+            {own?.closed
+              ? `${own.name} is closed, so this can't be changed or deleted.`
+              : "Someone in this expense was removed from the group, so it can't be changed or deleted. To change it, invite them back first."}
           </p>
+          {talk}
         </main>
       );
     }
@@ -58,11 +63,12 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
           spentOn: group.spentOn,
         }}
         initialGroup={{
-          groupId: group.groupId ?? "",
+          groupId: group.groupId,
           paidBy: group.paidBy,
           splitType: group.splitType as SplitType,
           splits: group.splits,
         }}
+        footer={talk}
       />
     );
   }

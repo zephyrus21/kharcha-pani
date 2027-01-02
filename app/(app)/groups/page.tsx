@@ -17,11 +17,14 @@ function GroupRow({ group: g }: { group: Group }) {
   return (
     <Link href={`/groups/${g.id}`} className="row">
       <span aria-hidden="true" className="icon">
-        {[...g.name][0].toUpperCase()}
+        {g.kind === "trip" ? "🧳" : g.kind === "home" ? "🏠" : [...g.name][0].toUpperCase()}
       </span>
       <span className="min-w-0">
         <span className="block truncate">{g.name}</span>
-        <small>{memberLabel(g.memberCount)}</small>
+        <small>
+          {memberLabel(g.memberCount)}
+          {g.closed && ", closed"}
+        </small>
       </span>
       {g.netPaise === 0 ? (
         <small>settled</small>
@@ -46,8 +49,13 @@ export default async function GroupsPage({
   const groups = await listGroups(user.id);
   // A hidden group comes back by itself while there is money between me and the others.
   const isHidden = (g: Group) => g.hidden && g.netPaise === 0;
-  const hidden = filter === "all" ? groups.filter(isHidden) : [];
-  const visible = groups.filter((g) => !isHidden(g)).filter((g) =>
+  // So does a closed trip, until everyone is settled with me.
+  const isOver = (g: Group) => g.closed && g.netPaise === 0 && !g.hidden;
+  const folded = [
+    { title: "Closed trips", groups: groups.filter(isOver) },
+    { title: "Hidden groups", groups: groups.filter(isHidden) },
+  ].filter((fold) => filter === "all" && fold.groups.length > 0);
+  const visible = groups.filter((g) => !isHidden(g) && !isOver(g)).filter((g) =>
     filter === "owe" ? g.netPaise < 0 : filter === "owed" ? g.netPaise > 0 : true,
   );
   const total = visible.reduce((acc, g) => acc + g.netPaise, 0);
@@ -115,16 +123,18 @@ export default async function GroupsPage({
               </div>
             )}
           </section>
-          {hidden.length > 0 && (
-            <details>
-              <summary className="min-h-11 cursor-pointer content-center px-1 font-semibold">Hidden groups ({hidden.length})</summary>
+          {folded.map((fold) => (
+            <details key={fold.title}>
+              <summary className="min-h-11 cursor-pointer content-center px-1 font-semibold">
+                {fold.title} ({fold.groups.length})
+              </summary>
               <div className="glass pane mt-1 flex flex-col">
-                {hidden.map((g) => (
+                {fold.groups.map((g) => (
                   <GroupRow key={g.id} group={g} />
                 ))}
               </div>
             </details>
-          )}
+          ))}
           <Link href="/groups/new" className="btn">
             New group
           </Link>

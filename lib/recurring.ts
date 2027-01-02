@@ -10,7 +10,7 @@ import {
 } from "../db/schema.ts";
 import { firstOccurrence, nextOccurrence, type Frequency } from "./dates.ts";
 import type { ExpenseInput, GroupExpenseInput } from "./expense-input.ts";
-import { allMembers, assertSplitsMatch } from "./expenses.ts";
+import { canSpend, assertSplitsMatch } from "./expenses.ts";
 import type { Schedule } from "./recurring-input.ts";
 import type { Split } from "./split.ts";
 import { isUuid } from "./uuid.ts";
@@ -83,8 +83,8 @@ export async function createDue(tx: Tx, id: string, today: string): Promise<numb
     due = nextOccurrence(rule.startDate, frequency, due);
   }
   if (dates.length === 0) return 0;
-  // Never adds an expense for someone who is no longer in the group, and makes removing them wait for this one.
-  if (rule.groupId !== null && !(await allMembers(tx, rule.groupId, [rule.paidBy, ...splits.map((s) => s.userId)])))
+  // Never adds an expense for someone who is no longer in the group or for a closed one, and makes removing them wait for this one.
+  if (rule.groupId !== null && !(await canSpend(tx, rule.groupId, [rule.paidBy, ...splits.map((s) => s.userId)])))
     return 0;
 
   // One insert for all entries: the database can be far away, so a query per entry would be slow.
@@ -132,7 +132,7 @@ export async function createRecurring(
   return db.transaction(async (tx) => {
     if (groupId !== null) {
       const people = [userId, shape.paidBy, ...shape.splits.map((s) => s.userId)];
-      if (!(await allMembers(tx, groupId, people))) return { ok: false, error: CHOOSE_PEOPLE };
+      if (!(await canSpend(tx, groupId, people))) return { ok: false, error: CHOOSE_PEOPLE };
     }
     const [row] = await tx
       .insert(recurringExpenses)
@@ -177,7 +177,7 @@ export async function updateRecurring(
     // Every check runs before the first write, so a refused edit leaves the rule and its entries as they were.
     if (rule.groupId !== null) {
       const people = [userId, shape.paidBy, ...shape.splits.map((s) => s.userId)];
-      if (!(await allMembers(tx, rule.groupId, people))) return { ok: false, error: CHOOSE_PEOPLE };
+      if (!(await canSpend(tx, rule.groupId, people))) return { ok: false, error: CHOOSE_PEOPLE };
     }
     const dateChanged = schedule.date !== rule.nextDate;
     if (dateChanged && schedule.date < today)
@@ -252,7 +252,7 @@ export async function setRecurringPaused(
         .select({ userId: recurringSplits.userId })
         .from(recurringSplits)
         .where(eq(recurringSplits.recurringId, id));
-      if (!(await allMembers(tx, rule.groupId, [rule.paidBy, ...splits.map((s) => s.userId)]))) return false;
+      if (!(await canSpend(tx, rule.groupId, [rule.paidBy, ...splits.map((s) => s.userId)]))) return false;
     }
     const from = firstOccurrence(rule.startDate, rule.frequency as Frequency, today);
     const nextDate = rule.nextDate > from ? rule.nextDate : from;

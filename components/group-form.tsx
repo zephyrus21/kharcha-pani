@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import { createGroupAction } from "@/app/actions/groups";
+import { GroupKind } from "@/components/group-kind";
 
 export function GroupForm() {
   const [state, formAction, pending] = useActionState(createGroupAction, {});
@@ -31,6 +32,8 @@ export function GroupForm() {
           className="field"
         />
       </label>
+
+      <GroupKind kind="other" />
 
       {state.error && (
         <p key={state.error} role="alert" className="nudge text-sm font-medium text-owe">

@@ -3,6 +3,8 @@ import { formatPaise } from "./money.ts";
 
 export type Summary = {
   name: string;
+  // The expenses are one month's, but what people owe is from all of them.
+  oneMonth?: boolean;
   from: string;
   to: string;
   count: number;
@@ -30,7 +32,7 @@ export function summaryText(s: Summary): string {
     "*Spent on*",
     ...s.categories.map((c) => `${c.emoji} ${c.label} ${formatPaise(c.paise)}`),
     "",
-    "*Who owes whom*",
+    s.oneMonth ? "*Who owes whom, all months together*" : "*Who owes whom*",
     ...(s.debts.length > 0
       ? s.debts.map((d) => `${d.from} owes ${d.to} ${formatPaise(d.paise)}`)
       : ["All settled up"]),

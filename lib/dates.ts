@@ -90,6 +90,18 @@ export function monthName(month: string, withYear: boolean) {
   }).format(new Date(`${month}-01T00:00:00Z`));
 }
 
+// A moment in Indian time, such as "22 Dec 2026, 4:15 pm".
+export function momentIST(at: Date): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  }).format(at);
+}
+
 export function shortDate(date: string): string {
   return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }).format(
     new Date(`${date}T00:00:00Z`),

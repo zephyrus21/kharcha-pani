@@ -22,13 +22,13 @@ export async function NewExpense({ group, sheet }: { group?: string | string[]; 
       .reverse()
       .map((row) => [row.description.toLowerCase(), row.category]),
   );
-  const preselectGroupId = typeof group === "string" && groups.some((g) => g.id === group) ? group : undefined;
+  const preselectGroupId = typeof group === "string" && groups.some((g) => g.id === group && !g.closed) ? group : undefined;
   return (
     <ExpenseForm
       id={null}
       today={today}
       currentUserId={user.id}
-      groups={groups.filter((g) => !g.hidden || g.id === preselectGroupId)}
+      groups={groups.filter((g) => (!g.hidden && !g.closed) || g.id === preselectGroupId)}
       categories={categories}
       past={[...past]}
       preselectGroupId={preselectGroupId}

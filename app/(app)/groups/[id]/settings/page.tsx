@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { leaveGroupAction, removeMemberAction, setHiddenAction, setInviteAction } from "@/app/actions/groups";
+import { leaveGroupAction, removeMemberAction, setClosedAction, setHiddenAction, setInviteAction } from "@/app/actions/groups";
 import { ActionForm } from "@/components/action-form";
 import { Avatar } from "@/components/avatar";
 import { CopyButton } from "@/components/copy-button";
+import { GroupKind } from "@/components/group-kind";
 import { GuestForm } from "@/components/guest-form";
 import { recurringEnabled } from "@/lib/flags";
 import { getGroup, getGroupLedger } from "@/lib/groups";
@@ -88,6 +89,24 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
           <p className="text-base text-muted">The invite link is off.</p>
         )}
       </section>
+
+      {isCreator && (
+        <section aria-label="Type" className="glass flex flex-col gap-3 rounded-[34px] p-5">
+          {!group.closed && <GroupKind kind={group.kind} groupId={id} />}
+          {group.kind === "trip" && (
+            <ActionForm
+              action={setClosedAction.bind(null, id, !group.closed)}
+              label={group.closed ? "Open trip again" : "Close trip"}
+              confirmMessage={
+                group.closed
+                  ? undefined
+                  : `Close ${group.name}? Nobody can add, change or delete expenses until you open it again. You can all still settle up.`
+              }
+              className={secondaryClass}
+            />
+          )}
+        </section>
+      )}
 
       {recurringEnabled() && (
         <Link href={`/recurring?group=${id}`} className={secondaryClass}>
