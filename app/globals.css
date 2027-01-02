@@ -360,35 +360,114 @@ body {
   .talk {
     padding-bottom: calc(var(--edge) + 96px);
   }
-  /* Two waves that rise with the voice. --level goes from 0 to 1. Only transforms move. */
-  .sea {
+  /* A drop of water. --level goes from 0 to 1 with the voice. Only transforms and the big drop's outline move. */
+  .drop {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    box-shadow:
+      inset 0 0 0 1.5px var(--color-rim),
+      0 10px 24px -8px var(--color-drop);
+  }
+  .drop::after {
+    content: "";
     position: absolute;
-    inset: auto 0 0;
-    height: 330px;
-    translate: 0 calc(190px - var(--level, 0) * 130px);
-    transition: translate 0.12s linear;
+    left: 19%;
+    top: 11%;
+    width: 30%;
+    height: 17%;
+    border-radius: 50%;
+    background: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.13));
+    rotate: -28deg;
+    filter: blur(1px);
   }
-  .sea-busy {
-    --level: 0.6 !important;
-    transition-duration: 0.8s;
+  .drop-water {
+    position: absolute;
+    inset: 0;
+    translate: 0 54%;
   }
-  .sea > div {
+  .drop-water > span {
     position: absolute;
     inset: 0 -120px 0 0;
     background: var(--color-water);
-    opacity: 0.55;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='400'%3E%3Cpath d='M0 14C20 0 40 0 60 14S100 28 120 14V400H0Z'/%3E%3C/svg%3E") 0 0 / 120px 400px repeat-x;
-    animation: sea 2.6s linear infinite;
+    opacity: 0.6;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='300'%3E%3Cpath d='M0 7C20 0 40 0 60 7S100 14 120 7V300H0Z'/%3E%3C/svg%3E") 0 0 / 120px 300px repeat-x;
+    animation: drop-wave 2.8s linear infinite;
   }
-  .sea > div + div {
-    top: 16px;
-    animation-duration: 1.9s;
+  .drop-water > span + span {
+    top: 10px;
+    opacity: 0.9;
+    animation-duration: 2s;
     animation-direction: reverse;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .sea > div {
-      animation: none;
-    }
+  .drop-big {
+    --size: min(236px, 34dvh);
+    width: var(--size);
+    height: var(--size);
+    transition: scale 0.5s var(--ease);
+    animation: wobble 4s ease-in-out infinite;
+  }
+  .drop-big .drop-water {
+    translate: 0 calc(78% - var(--level, 0) * 52%);
+    transition: translate 0.12s linear;
+  }
+  .drop-busy {
+    scale: 0.5;
+    animation-duration: 1s;
+  }
+  .drop-busy .drop-water {
+    translate: 0 50%;
+    transition-duration: 0.6s;
+  }
+  /* Covers the whole screen. Dark enough for white words in both themes. */
+  .voice {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    padding: 0;
+    outline: none;
+    color: #ffffff;
+    background: light-dark(rgb(8 50 62 / 0.68), rgb(0 0 0 / 0.78));
+    -webkit-backdrop-filter: blur(7px);
+    backdrop-filter: blur(7px);
+    animation: appear 0.35s backwards;
+  }
+  .voice::backdrop {
+    background: none;
+  }
+  /* What is behind stands still, so the phone doesn't blur it again for every frame. */
+  body:has(.voice[open]) :is(.name-water, .name-water > span, .water svg) {
+    animation-play-state: paused;
+  }
+  .voice-results {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    max-width: 28rem;
+    max-height: 100%;
+    margin: 0 auto;
+    flex-direction: column;
+    gap: 0.625rem;
+    overflow: hidden auto;
+    padding: calc(env(safe-area-inset-top) + 1rem) 14px max(22px, env(safe-area-inset-bottom));
+  }
+  .voice-card {
+    border-radius: 24px;
+    padding: 0.875rem 1rem;
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 1px var(--color-rim);
+  }
+  .voice-quiet {
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 1px var(--color-rim);
   }
   /* Real blur is slow on phones, so only the bar and the strip behind it have it. */
   .dock::before {
@@ -479,7 +558,7 @@ body {
     --to: -1;
   }
   /* Set after 20 seconds without a touch, to save battery. */
-  [data-resting] :is(.name-water, .name-water > span, .water svg) {
+  [data-resting] :is(.name-water, .name-water > span, .water svg, .talk .drop-water > span) {
     animation-play-state: paused;
   }
   @keyframes name-flow {
@@ -582,9 +661,21 @@ body {
     scale: 1 0;
   }
 }
-@keyframes sea {
+@keyframes drop-wave {
   to {
     transform: translateX(-120px);
+  }
+}
+@keyframes wobble {
+  0%,
+  100% {
+    border-radius: 50%;
+  }
+  33% {
+    border-radius: 46% 54% 52% 48% / 53% 47% 54% 46%;
+  }
+  66% {
+    border-radius: 54% 46% 47% 53% / 47% 54% 46% 53%;
   }
 }
 @keyframes grow-x {

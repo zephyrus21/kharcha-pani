@@ -102,9 +102,10 @@ export const MAX_FOUND = 100;
 
 // My expenses from any time where every word is in the note, category, group or payer's name, or is the amount.
 // Returns one more than MAX_FOUND when there are more.
-export async function searchSpending(userId: string, text: string, categories: Category[]): Promise<Spend[]> {
+// With a day, only from that day, and then the text may be empty.
+export async function searchSpending(userId: string, text: string, categories: Category[], day = ""): Promise<Spend[]> {
   const words = text.toLowerCase().split(/[\s₹]+/).filter(Boolean).slice(0, 10);
-  if (words.length === 0) return [];
+  if (words.length === 0 && day === "") return [];
   const matches = words.map((word) => {
     // % and _ mean "anything" to the database, so they are marked as plain characters.
     const like = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
@@ -118,7 +119,7 @@ export async function searchSpending(userId: string, text: string, categories: C
       paise === null ? undefined : or(eq(expenses.amountPaise, paise), eq(expenseSplits.sharePaise, paise)),
     );
   });
-  return spending(userId, and(...matches)).limit(MAX_FOUND + 1);
+  return spending(userId, and(...matches, day === "" ? undefined : eq(expenses.spentOn, day))).limit(MAX_FOUND + 1);
 }
 
 const sum = (rows: Spend[]) => rows.reduce((total, row) => total + row.sharePaise, 0);

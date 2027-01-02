@@ -213,9 +213,12 @@ It opens in standalone mode using the "Kharcha Pani" name and icon.
 
 ## 20. Adding by voice
 
-- Tap the microphone above the bar, say what you spent in English, Hindi or Hinglish, then tap **Done**. Several at once is fine: `Chai 250 and auto 120 yesterday`. A clip can be up to 60 seconds.
+- Tap the water drop above the bar, say what you spent in English, Hindi or Hinglish, then tap the drop again. Several at once is fine: `Chai 250 and auto 120 yesterday`. A clip can be up to 60 seconds.
 - Clear expenses are saved straight away, with **Edit** and **Undo**. It asks when the amount is missing or more than one group fits, and never guesses an amount.
 - No group or person means personal. A named group means you paid and everyone shares equally, unless you say otherwise: `Dinner 1800 in Flat, Ravi paid`. Naming only a person uses the group you share with them.
+- **Payments:** `Ravi paid me back 500` is saved in the group where that money is owed. It asks when more than one group fits.
+- **Corrections:** `Change yesterday's chai to 300` changes the amount, note, category or date of one expense, with **Undo**. It asks which one when several match. An expense split by exact amounts has to be opened to change its amount, and nothing can be deleted by voice.
+- **Questions:** `How much on food last month?` or `How much does Ravi owe me?`. Claude only works out what you asked. The app adds up your own share and your balances itself (`lib/voice-answers.ts`), so no amounts from your account are sent.
 - It needs two keys: `ELEVENLABS_API_KEY` from elevenlabs.io (Speech to Text access is enough) and `ANTHROPIC_API_KEY` from platform.claude.com. Add both to `.env.local` and to Vercel. Both services charge for use, and each person can send 50 clips a day.
 - The clip and your group, member and category names go to ElevenLabs. The text and those names go to Claude. This app keeps neither the clip nor the text; what the two services keep depends on your plans with them.
 - `lib/voice-ai.ts` holds the two calls and Claude's instructions. `lib/voice.ts` checks every answer like the add form does before anything is saved.

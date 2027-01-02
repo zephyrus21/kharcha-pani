@@ -9,7 +9,7 @@ const MAX_BYTES = 3_000_000;
 
 const problem = (error: string, status: number) => Response.json({ error }, { status });
 
-// Takes a clip and saves every expense in it that is clear. The clip and its text are not kept.
+// Takes a clip and does everything in it that is clear: saves, changes and answers. The clip and its text are not kept.
 export async function POST(request: Request) {
   const userId = (await auth())?.user?.id;
   if (!userId) return problem("Log in again to add by voice.", 401);
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   if (audio.size > MAX_BYTES) return problem("That was too long. Try a shorter one.", 413);
 
   const context = await voiceContext(userId);
-  if (!(await takeClip(userId, context.today))) return problem("You've used today's voice limit. Add with + until tomorrow.", 429);
+  if (!(await takeClip(userId, context.today))) return problem("You've used today's voice limit. Use + until tomorrow.", 429);
 
   let heard: string;
   let drafts;
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   for (const draft of drafts) {
     // One that breaks must not hide the ones already saved.
     results.push(
-      await placeDraft(userId, draft, context).catch((): Outcome => ({ kind: "failed", note: draft.note, message: "Couldn't save this one. Add it with +." })),
+      await placeDraft(userId, draft, context).catch((): Outcome => ({ kind: "failed", note: "Something went wrong", message: "Couldn't do one of these. Check your latest expenses, then try it again." })),
     );
   }
   return Response.json({ heard, results });
